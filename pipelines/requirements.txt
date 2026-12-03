@@ -1,0 +1,7 @@
+# Installed into the Airflow image (infra/airflow/Dockerfile) next to apache-airflow.
+pyspark==3.5.3
+delta-spark==3.2.1
+confluent-kafka==2.16.2
+requests>=2.31
+PyYAML>=6.0
+pyproj>=3.7,<4
