@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+from functools import lru_cache
+
+from psycopg.conninfo import make_conninfo
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # env_ignore_empty: docker-compose passes "" for a variable left blank in .env; keep the default then.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "marley"
+    postgres_user: str = "marley"
+    postgres_password: str = ""
+
+    api_cors_origins: str = "http://localhost:5173"
+    # A vessel is "live" if its last position is newer than this.
+    live_max_age_min: int = 30
+    # How often the /ws/live socket pushes new positions.
+    live_poll_interval_s: float = 2.0
+
+    @property
+    def conninfo(self) -> str:
+        return make_conninfo(
+            host=self.postgres_host,
+            port=self.postgres_port,
+            dbname=self.postgres_db,
+            user=self.postgres_user,
+            password=self.postgres_password,
+            application_name="marley-api",
+        )
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.api_cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

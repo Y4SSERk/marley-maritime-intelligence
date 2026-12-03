@@ -1,0 +1,5 @@
+{
+  "topics": "ais.static",
+  "table.name.format": "serving.vessel_static",
+  "pk.fields": "mmsi"
+}

@@ -1,0 +1,7 @@
+# The image built from the repository root (marley/airflow, which also runs MLflow) needs only these files.
+# Everything else stays out of the build context: .env, .git, data/, the spec PDF.
+*
+!pipelines/requirements.txt
+!infra/scripts/pg_url.py
+!infra/mlflow/entrypoint.sh
+!infra/airflow/entrypoint.sh

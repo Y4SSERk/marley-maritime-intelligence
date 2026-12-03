@@ -1,0 +1,8 @@
+# Only requirements and source code go into the image.
+*
+!api/requirements.txt
+!api/app/
+!ais-producer/requirements.txt
+!ais-producer/src/
+**/__pycache__/
+**/*.py[cod]

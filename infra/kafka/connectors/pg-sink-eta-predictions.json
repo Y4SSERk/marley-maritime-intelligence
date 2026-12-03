@@ -1,0 +1,5 @@
+{
+  "topics": "eta.predictions",
+  "table.name.format": "serving.eta_predictions",
+  "pk.fields": "mmsi"
+}

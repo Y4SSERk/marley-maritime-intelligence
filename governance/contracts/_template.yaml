@@ -1,0 +1,18 @@
+# Data contract template: copy to <layer>_<table>.yaml
+table: bronze.example
+owner: data-engineering
+source: Open Waters live AIS | Kystverket HAIS | MET Norway Frost | derived
+location: s3a://lakehouse/bronze/example
+refresh: daily | streaming | manual
+licence: NLOD 2.0 (Kystverket, also via BarentsWatch on Open Waters) | per-row `license` for other Open Waters feeds | CC BY 4.0 (MET Norway)
+contains_personal_data: false
+retention: 365 days
+lineage:
+  upstream: []
+  downstream: []
+schema:
+  - name: column_name
+    type: string
+    nullable: true
+    description: ""
+quality_gates: []

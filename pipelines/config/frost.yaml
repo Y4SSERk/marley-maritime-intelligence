@@ -1,0 +1,28 @@
+# MET Norway Frost ingestion settings, read by pipelines/ingestion/frost_loader.py.
+#
+# MANUAL: replace the example stations with coastal stations along the routes you model.
+# Discover candidates with:
+#   docker compose exec airflow python -m ingestion.frost_loader --list-stations
+# and check which elements a station really reports at
+#   https://frost.met.no/observations/availableTimeSeries/v0.jsonld?sources=SN50540
+
+stations:
+  - SN18700  # Oslo - Blindern (example)
+  - SN50540  # Bergen - Florida (example)
+  - SN44560  # Stavanger - Sola (example)
+  - SN68860  # Trondheim - Voll (example)
+  - SN90450  # Tromsø (example)
+
+# Element IDs: https://frost.met.no/elementtable
+elements:
+  - wind_speed
+  - wind_from_direction
+  - max(wind_speed_of_gust PT1H)
+  - sum(precipitation_amount PT1H)
+  - air_temperature
+  # MANUAL: confirm the IDs for visibility and wave height in the element table, then uncomment.
+  # - visibility_in_air_horizontal
+  # - sea_surface_wave_significant_height
+
+# Stations per request; keeps each response well under Frost's 100k observation limit.
+stations_per_request: 20
