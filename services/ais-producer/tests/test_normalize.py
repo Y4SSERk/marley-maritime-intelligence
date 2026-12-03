@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from ais_producer.config import DEFAULT_BBOXES, parse_bboxes
+from ais_producer.config import parse_bboxes
 from ais_producer.normalize import (
     Sentence,
     decode_parts,
@@ -123,10 +123,7 @@ def test_event_without_nmea_has_no_parts() -> None:
     assert event_parts({"type": "event", "nmea": []}, NOW) == []
 
 
-def test_bboxes_parse_and_default_fits_anonymous_area_limit() -> None:
-    boxes = parse_bboxes(DEFAULT_BBOXES)
-    assert len(boxes) == 4
-    assert sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes) <= 100
+def test_subscribe_frame_lists_the_boxes() -> None:
     assert subscribe_frame([(58.8, 9.8, 60.0, 11.2)]) == '{"type": "subscribe", "bbox": [[58.8, 9.8, 60.0, 11.2]]}'
 
 

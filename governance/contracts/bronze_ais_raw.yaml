@@ -1,0 +1,61 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: bronze.ais_raw
+owner: data-engineering
+source: Open Waters live AIS (Kystverket via BarentsWatch, community stations, aisstream.io)
+location: s3a://lakehouse/bronze/ais_raw
+refresh: daily (bronze_ingestion DAG, reads Kafka topic ais.raw from the last stored offset)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days
+partitioned_by:
+- ingest_date
+lineage:
+  upstream:
+  - kafka:ais.raw
+  downstream:
+  - silver.ais_positions
+  - silver.vessel_static
+schema:
+- name: raw
+  type: string
+  nullable: false
+  description: NMEA sentence with its tag block, as received
+- name: source
+  type: string
+  description: Open Waters feed (e.g. barentswatch)
+- name: station
+  type: string
+  description: Receiving station
+- name: license
+  type: string
+  description: Licence of the message, kept for attribution
+- name: observed_at
+  type: timestamp
+  description: Receiver timestamp (tag block c:)
+- name: received_at
+  type: timestamp
+  description: Producer wall clock
+- name: kafka_partition
+  type: int
+  nullable: false
+  description: Source partition
+- name: kafka_offset
+  type: bigint
+  nullable: false
+  description: 'Source offset (unique with the partition: each message lands once)'
+- name: kafka_timestamp
+  type: timestamp
+  description: Kafka record timestamp
+- name: _ingested_at
+  type: timestamp
+  description: Load time
+- name: ingest_date
+  type: string
+  description: Partition, yyyy-MM-dd of the Kafka timestamp
+quality_gates:
+- columns exist
+- raw, kafka_partition, kafka_offset not null
+- observed_at not null (99 %)
+- raw looks like an AIS sentence (95 %)
+- (kafka_partition, kafka_offset) unique

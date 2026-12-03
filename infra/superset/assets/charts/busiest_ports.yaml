@@ -1,0 +1,31 @@
+slice_name: Busiest ports
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  adhoc_filters: []
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  x_axis: port_name
+  metrics:
+  - expressionType: SIMPLE
+    column:
+      column_name: arrivals
+    aggregate: SUM
+    label: Arrivals
+  groupby: []
+  orientation: horizontal
+  x_axis_sort: Arrivals
+  x_axis_sort_asc: true
+  row_limit: 15
+  show_legend: false
+  y_axis_format: SMART_NUMBER
+  truncateXAxis: true
+query_context: null
+cache_timeout: null
+uuid: 66b9d37b-9cf3-5b53-82c3-e07f6d71565e
+version: 1.0.0
+dataset_uuid: 02ca80cd-e8db-55ca-9760-46b3cb4f135e

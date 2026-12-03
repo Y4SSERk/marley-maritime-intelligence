@@ -1,0 +1,72 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.voyages
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/voyages
+refresh: daily (silver_gold DAG; rebuilt from the earliest changed day, --full rebuilds all)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days
+lineage:
+  upstream:
+  - silver.ais_positions
+  - ref.ports
+  downstream:
+  - gold.port_arrivals
+  - ml:gold.eta_features (training labels)
+schema:
+- name: voyage_id
+  type: string
+  nullable: false
+  description: Hash of mmsi and arrival time (unique)
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: port_id
+  type: string
+  nullable: false
+  description: Arrival port, UN/LOCODE
+- name: arrived_at
+  type: timestamp
+  nullable: false
+  description: First stopped position in the port
+- name: entered_port_at
+  type: timestamp
+  description: Entry into the port area
+- name: left_at
+  type: timestamp
+  description: Last stopped position before leaving
+- name: dwell_min
+  type: double
+  description: Minutes stopped in port
+- name: origin_port_id
+  type: string
+  description: Previous port in the same unbroken track
+- name: departed_at
+  type: timestamp
+  description: Departure from the origin port
+- name: duration_min
+  type: double
+  description: departed_at -> arrived_at, minutes
+- name: distance_nm
+  type: double
+  description: Sailed track length
+- name: n_positions
+  type: int
+  description: Positions between departure and arrival
+- name: source
+  type: string
+  description: live | hais
+- name: arrived_date
+  type: string
+  nullable: false
+  description: yyyy-MM-dd
+quality_gates:
+- voyage_id, mmsi, port_id, arrived_at, arrived_date not null
+- voyage_id unique
+- duration_min 0-14 days
+- dwell_min >= 0
+- distance_nm 0-3000
+- arrived_at > departed_at

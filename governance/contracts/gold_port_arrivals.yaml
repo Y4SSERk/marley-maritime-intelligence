@@ -1,0 +1,113 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: gold.port_arrivals
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/gold/port_arrivals
+published_to: serving.port_arrivals
+refresh: daily (silver_gold DAG, full rebuild; old versions in Delta time travel)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0); weather NLOD 2.0 and CC BY 4.0 (MET
+  Norway)
+contains_personal_data: false
+gdpr_note: Leisure craft (ship types 36, 37) excluded unless GOLD_EXCLUDE_LEISURE=false.
+retention: rebuilt daily; Delta history for audit
+lineage:
+  upstream:
+  - silver.voyages
+  - silver.vessel_static
+  - silver.weather_observations
+  - silver.weather_stations
+  - ref.ports
+  downstream:
+  - gold.port_arrivals_daily
+  - gold.arrival_cube
+  - serving.port_arrivals
+  - Superset
+  - 'agent: arrivals for a port'
+schema:
+- name: voyage_id
+  type: string
+  nullable: false
+  description: From silver.voyages (unique)
+- name: port_id
+  type: string
+  nullable: false
+  description: Arrival port, UN/LOCODE
+- name: port_name
+  type: string
+  description: Port name
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: arrived_at
+  type: timestamp
+  nullable: false
+  description: Arrival time
+- name: origin_port_id
+  type: string
+  description: Origin port
+- name: departed_at
+  type: timestamp
+  description: Departure time
+- name: duration_min
+  type: double
+  description: Voyage minutes
+- name: distance_nm
+  type: double
+  description: Sailed distance
+- name: dwell_min
+  type: double
+  description: Minutes stopped in port
+- name: n_positions
+  type: int
+  description: Positions in the voyage
+- name: ship_type
+  type: int
+  description: AIS ship type
+- name: vessel_type
+  type: string
+  nullable: false
+  description: Vessel group
+- name: length
+  type: double
+  description: Metres
+- name: draught
+  type: double
+  description: Metres
+- name: station_id
+  type: string
+  description: Nearest Frost station (within 30 nm)
+- name: wind_speed
+  type: double
+  description: m/s at arrival (observation within 90 min)
+- name: weather_condition
+  type: string
+  nullable: false
+  description: calm | moderate | strong | gale | unknown (Beaufort classes)
+- name: source
+  type: string
+  description: live | hais
+- name: arrival_date
+  type: date
+  nullable: false
+  description: Arrival day
+- name: arrival_month
+  type: string
+  description: yyyy-MM
+- name: arrival_hour
+  type: int
+  description: 0-23
+- name: day_of_week
+  type: string
+  description: Mon..Sun
+- name: season
+  type: string
+  description: winter | spring | summer | autumn
+quality_gates:
+- keys not null
+- voyage_id unique
+- vessel_type and weather_condition in their sets
+- duration_min 0-14 days
+- wind_speed 0-75 m/s
+- arrival_hour 0-23
+- 'join coverage (warning): vessel type known >= 50 %, wind >= 50 %, port name'

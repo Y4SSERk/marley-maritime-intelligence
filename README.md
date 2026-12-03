@@ -35,10 +35,11 @@ infra/                      configuration for off-the-shelf services
 services/
   Dockerfile                one image for every Python service (api, ais-producer, ...)
   ais-producer/   ✅        live AIS: Open Waters WebSocket -> Kafka (ais.raw, ais.positions, ais.static)
-  api/            ✅        FastAPI: vessels, ETA, ports, weather, /ws/live, /agent/chat (stub)
+  api/            ✅        FastAPI: vessels, ETA, ports, weather, /ws/live (shared live feed), /agent/chat (stub);
+                            also serves the web app build
   stream-processor/  TODO   Quix Streams scoring -> eta.predictions (topic contract in its README)
   agent/          TODO      LangGraph agent + 4 tools
-  web/            TODO      React + MapLibre map and chat
+  web/            ✅        React + TypeScript + MapLibre: live map and agent chat (see its README)
 pipelines/
   ingestion/      ✅        Bronze loaders: Frost, HAIS, raw AIS topic, Kystinfo reference
   transform/      ✅        Silver (positions, static, weather, voyages + arrivals), Gold, Spark SQL OLAP cube
@@ -49,7 +50,10 @@ pipelines/
   reference/kystinfo/       Kystverket GeoJSON: ISPS port facilities, fairways, anchorages (see its README)
   tests/                    unit tests + an end-to-end Spark test on synthetic AIS
 ml/               TODO      GBT model, baselines, MLflow (retraining contract in its README)
-governance/       TODO      data contracts (template provided), GDPR register
+governance/       ✅        25 data contracts (checked against the DB schema), GDPR register, roles
+tests/e2e/        ✅        end-to-end tests against the running stack (live feed latency, REST, web app)
+docs/demo.md                final demo script, step by step through the acceptance criteria
+.github/workflows/ci.yml    unit tests, contract checks, web build, Compose validation
 data/landing/hais/          drop HAIS export files here (git-ignored)
 ```
 
@@ -57,9 +61,9 @@ data/landing/hais/          drop HAIS export files here (git-ignored)
 
 ```bash
 cp .env.example .env                                   # then fill in the change-me values
-docker compose --profile core up -d --build            # live AIS -> Kafka -> PostgreSQL -> API
+docker compose --profile core up -d --build            # live AIS -> Kafka -> PostgreSQL -> API + web app
 docker compose --profile batch up -d --build           # MinIO, Airflow (+ Spark local), MLflow
-docker compose --profile bi up -d --build              # Superset, Grafana
+docker compose --profile bi up -d --build              # Superset, Grafana (dashboards provisioned)
 docker compose --profile ai up -d                      # Ollama
 ```
 
@@ -71,12 +75,19 @@ retention really frees disk.
 
 | UI | URL |
 |---|---|
+| **Web app** (live map + agent chat) | http://localhost:8000 |
 | API docs | http://localhost:8000/docs |
 | Kafka Connect | http://localhost:8083/connectors |
 | Airflow | http://localhost:8080 (admin password: `docker compose logs airflow \| grep -i password`) |
 | MinIO console | http://localhost:9001 |
 | MLflow | http://localhost:5000 |
-| Superset / Grafana | http://localhost:8088 / http://localhost:3000 |
+| Superset / Grafana | http://localhost:8088 / http://localhost:3000 (user `admin`, passwords from `.env`) |
+
+**Dashboards are code.** Grafana's "MARLEY monitoring" (speed layer health, quality gates, live model accuracy and
+drift) is provisioned from `infra/grafana/dashboards/`. Superset's "MARLEY: port traffic and arrivals" (arrivals,
+busiest ports, live traffic mix, OLAP cube by weather) is imported on every start from `infra/superset/assets/` by
+`infra/superset/bootstrap.py`. Change the files, not only the UI, or the next start resets your edit. Both tools
+read PostgreSQL as `marley_bi`, a read-only login (`BI_DB_PASSWORD`).
 
 Run batch jobs by hand: `docker compose exec airflow python -m ingestion.frost_loader --date 2026-12-01` (also `hais_loader`, `ais_raw_to_bronze`, `kystinfo_loader`), then `python -m transform.silver_ais` (also `silver_weather`, `silver_voyages [--full]`, `gold`).
 
@@ -97,6 +108,12 @@ rules, and `eta_retraining` with `{"force": true}` to retrain now. Details:
 ### Tests
 
 - `pytest` inside `services/ais-producer` and `services/api` (install `requirements*.txt` first).
+- `python -m pytest governance/tests`: every PostgreSQL table has a data contract whose schema matches the DDL.
+- `npm ci && npm run build` inside `services/web`: type check and production build.
+- **End to end** (core profile up, live AIS flowing): `python -m pytest tests/e2e -v`. It checks that new
+  positions reach a WebSocket client within seconds, that the live feed and REST agree, that 10 maps share the
+  feed, and that the web app is served with caching and compression.
+- CI (`.github/workflows/ci.yml`) runs all of the above except the end-to-end and Spark tests.
 - `python -m pytest tests` inside `pipelines`: rules, drift and Kystinfo tests need only `pyproj` and `pytest`;
   the decoding, offset and end-to-end Spark tests are skipped unless Spark is installed. Run them all in the
   Airflow image (Delta on local disk, no MinIO or PostgreSQL needed):
@@ -114,7 +131,7 @@ rules, and `eta_retraining` with `{"force": true}` to retrain now. Details:
 |---|---|---|
 | 1 | Copy `.env.example` to `.env` and set every `change-me` value; generate the Airflow Fernet key. Each container gets only the variables listed under its `environment:` in `docker-compose.yml`, so a new variable must be added there as well | `.env`, `docker-compose.yml` |
 | 2 | Request a Frost client ID and set `FROST_CLIENT_ID` | https://frost.met.no/auth/requestCredentials.html |
-| 3 | Live AIS comes from the [Open Waters API](https://openwaters.io/api/) and works with no key. Set `OPENWATERS_USER_AGENT` to name the app and a contact (Open Waters starts refusing unnamed clients in 2027). Set the areas in `OPENWATERS_BBOXES`: anonymous use allows 100 sq deg and 20 messages/s per stream, and the default port approaches measured about 19 messages/s. For more coverage, get a free personal token (400 sq deg, 50 messages/s) and set `OPENWATERS_TOKEN` | `.env` `OPENWATERS_*` |
+| 3 | Live AIS comes from the [Open Waters API](https://openwaters.io/api/) and works with no key. Set `OPENWATERS_USER_AGENT` to name the app and a contact (Open Waters starts refusing unnamed clients in 2027). Get a free personal token (no account, never expires) and set `OPENWATERS_TOKEN`: the producer then runs 2 streams (50 messages/s each) over the whole Norwegian coast, Skagerrak to the Russian border. Without a token it falls back to the approaches to the 5 reference ports (anonymous: 100 sq deg, 20 messages/s per stream). `OPENWATERS_STREAMS` overrides the areas; watch the producer log for the warning that a stream is near its cap | `.env` `OPENWATERS_*` |
 | 3b | If port 5432 is already taken by a local PostgreSQL, set `POSTGRES_HOST_PORT` (for example 5433) | `.env` |
 | 4 | Choose coastal Frost stations (`--list-stations` helps) and confirm the visibility and wave element IDs | `pipelines/config/frost.yaml` |
 | 5 | Get the HAIS export, then set its format, delimiter, header and encoding | `.env` `HAIS_*`, files in `data/landing/hais/` |
@@ -123,8 +140,8 @@ rules, and `eta_retraining` with `{"force": true}` to retrain now. Details:
 | 8 | Measure memory per profile with `bash infra/scripts/mem_report.sh` (`WATCH=1` keeps peaks; run it during a Spark job) and adjust `mem_limit` and `SPARK_DRIVER_MEMORY` (see [Memory budget](#memory-budget-16-gb)) | `docker-compose.yml`, `.env` |
 | 8b | Once the HAIS export format is known, put its column names first in `pipelines/config/hais.yaml` | `pipelines/config/hais.yaml` |
 | 9 | Pull the local LLM | `docker compose exec ollama ollama pull <3-4B model>` |
-| 10 | Security: create read-only `analyst` and `engineer` database roles, and dedicated MinIO access keys instead of the root user | PostgreSQL, MinIO console |
-| 11 | When the stream processor and web app exist, uncomment their services | `docker-compose.yml` |
+| 10 | Security: database roles (`admin`, `engineer`, `analyst`, read-only `marley_bi`) are created by the `db-roles` job of the `bi` profile (`infra/postgres/roles.sql`). Set `BI_DB_PASSWORD`, and give people their own logins in a role (see `governance/README.md`). Create dedicated MinIO access keys instead of the root user | `.env`, MinIO console |
+| 11 | When the stream processor exists, uncomment its service | `docker-compose.yml` |
 
 ## Memory budget (16 GB)
 
@@ -134,7 +151,7 @@ the host, Docker Desktop's VM and a browser, so containers get about 12 GB.
 | Profile | Services (limit) | Total |
 |---|---|---|
 | shared | postgres (1 GB) | 1 GB |
-| `core` | kafka (1 GB), kafka-connect (768 MB), ais-producer (256 MB), api (256 MB), stream-processor (1 GB, planned) | 3.3 GB |
+| `core` | kafka (1 GB), kafka-connect (768 MB), ais-producer (256 MB), api + web app (256 MB), stream-processor (1 GB, planned) | 3.3 GB |
 | `batch` | kafka (1 GB, shared with core), minio (512 MB), airflow + Spark (4.5 GB), mlflow (768 MB) | 5.8 GB |
 | `bi` | superset (1.5 GB), grafana (256 MB) | 1.8 GB |
 | `ai` | ollama (6 GB, a 3-4B model at 4-bit needs about 3 GB) | 6 GB |
@@ -216,9 +233,9 @@ Failed batches are quarantined and shown on the quality dashboard.
 
 | Profile | Services |
 |---|---|
-| `core` | Kafka + AIS producer, Quix Streams, Kafka Connect, PostgreSQL, FastAPI + React |
+| `core` | Kafka + AIS producer, Quix Streams, Kafka Connect, PostgreSQL, FastAPI + React (served by the API) |
 | `batch` | MinIO (Delta Lake), Spark (`local[2]`), Airflow, MLflow |
-| `bi` | Superset, Grafana |
+| `bi` | Superset, Grafana (plus the one-shot `db-roles` job) |
 | `ai` | Ollama + agent |
 
 - **Live demo:** `core` + `ai`
@@ -292,17 +309,20 @@ Failed batches are quarantined and shown on the quality dashboard.
 
 ## Governance, security and GDPR
 
-- **Catalogue:** one YAML data contract per table (owner, source, schema, refresh rate, lineage). Use Delta time travel for audit.
+- **Catalogue:** one YAML data contract per table (owner, source, schema, refresh rate, lineage) in
+  [`governance/contracts`](governance/README.md), checked against the database schema in CI. Use Delta time travel for audit.
 - **Security:** secrets live in env files kept out of Git. Roles are `admin`, `engineer` and `analyst` (read-only Gold and dashboards). All services bind to `localhost`.
-- **GDPR:** collect no crew data. Leisure vessels can be excluded or pseudonymised in Gold. Keep a processing register (purpose, retention, legal basis) and credit source licences.
+- **GDPR:** collect no crew data. Leisure vessels are excluded from Gold. The processing register (purpose, retention,
+  legal basis) and source licences are in [`governance/gdpr/register.md`](governance/gdpr/register.md).
 
 ## Non-functional requirements
 
 - **Reliability:** stream processing resumes from Kafka offsets after a restart without data loss.
 - **Reproducibility:** one command per profile, pinned versions, and MLflow records the data version and parameters.
 - **Maintainability:** typed Python and TypeScript, tests on transformations and the API, and a README per service.
-- **Coverage:** live AIS covers the subscribed areas only (`OPENWATERS_BBOXES`), within Open Waters rate limits. Voyages are tracked where they approach the reference ports.
-- **Latency:** a new AIS position updates the map and ETA within seconds (the exact target is measured in Sprint 1).
+- **Coverage:** with a token, live AIS covers the Norwegian coast out to roughly 50-100 km (`OPENWATERS_STREAMS`), within Open Waters rate limits; without one, only the reference-port approaches. Kystverket's open data (the main source) excludes fishing vessels under 15 m and leisure craft under 45 m. ETA is scored for vessels bound to the reference ports.
+- **Latency:** a new AIS position updates the map and ETA within seconds. Measured 2026-12-03 on the live feed: median
+  1.5 s from the producer receiving a position to the browser (`tests/e2e`, budget 10 s).
 
 ---
 

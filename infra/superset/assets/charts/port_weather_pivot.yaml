@@ -1,0 +1,42 @@
+slice_name: 'Arrivals and voyage time: port x weather (OLAP cube)'
+description: null
+certified_by: null
+certification_details: null
+viz_type: pivot_table_v2
+params:
+  viz_type: pivot_table_v2
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: vessel_type = 'ALL' AND arrival_month = 'ALL' AND port_id <> 'ALL' AND weather_condition <> 'ALL'
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  groupbyRows:
+  - port_name
+  groupbyColumns:
+  - weather_condition
+  metrics:
+  - expressionType: SIMPLE
+    column:
+      column_name: arrivals
+    aggregate: SUM
+    label: Arrivals
+  - expressionType: SIMPLE
+    column:
+      column_name: avg_voyage_min
+    aggregate: MAX
+    label: Avg voyage (min)
+  metricsLayout: COLUMNS
+  aggregateFunction: Sum
+  rowTotals: false
+  colTotals: false
+  row_limit: 1000
+  valueFormat: ',.0f'
+  rowOrder: key_a_to_z
+  colOrder: key_a_to_z
+query_context: null
+cache_timeout: null
+uuid: c1ea9ba9-4c43-5a34-867a-9bb23d4f55b6
+version: 1.0.0
+dataset_uuid: 56697bd0-4036-5f00-9a4a-944da0362db4

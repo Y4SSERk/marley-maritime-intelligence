@@ -30,6 +30,7 @@ class VesselSummary(VesselPosition):
     eta_predicted: datetime | None = Field(None, description="MARLEY predicted ETA")
     minutes_remaining: float | None = None
     destination_port_id: str | None = None
+    predicted_at: datetime | None = Field(None, description="When the predicted ETA was computed")
 
 
 class VesselStatic(BaseModel):

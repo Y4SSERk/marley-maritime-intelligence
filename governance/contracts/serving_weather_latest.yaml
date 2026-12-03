@@ -1,0 +1,43 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.weather_latest
+owner: data-engineering
+source: MET Norway Frost API
+location: postgresql://postgres/marley serving.weather_latest
+refresh: daily (gold job)
+licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
+contains_personal_data: false
+retention: latest observation per station and element
+lineage:
+  upstream:
+  - silver.weather_observations
+  downstream:
+  - API GET /weather/latest, /vessels/{mmsi}/weather
+  - 'agent: weather on route'
+schema:
+- name: station_id
+  type: text
+  nullable: false
+  description: Frost station
+- name: element
+  type: text
+  nullable: false
+  description: Frost element id
+- name: observed_at
+  type: timestamptz
+  nullable: false
+  description: Observation time
+- name: value
+  type: double precision
+  description: Value
+- name: unit
+  type: text
+  description: Unit
+- name: lat
+  type: double precision
+  nullable: false
+  description: Station latitude
+- name: lon
+  type: double precision
+  nullable: false
+  description: Station longitude
+quality_gates: []

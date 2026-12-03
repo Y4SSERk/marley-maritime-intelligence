@@ -1,0 +1,30 @@
+slice_name: Live traffic by vessel type
+description: null
+certified_by: null
+certification_details: null
+viz_type: pie
+params:
+  viz_type: pie
+  adhoc_filters: []
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  groupby:
+  - vessel_type
+  metric:
+    expressionType: SQL
+    sqlExpression: COUNT(*)
+    label: Vessels
+  row_limit: 20
+  donut: true
+  show_labels: true
+  label_type: key_percent
+  show_legend: false
+  innerRadius: 40
+  outerRadius: 75
+  sort_by_metric: true
+query_context: null
+cache_timeout: null
+uuid: e2bd9d8d-5336-57dd-acd5-2ef124e22fde
+version: 1.0.0
+dataset_uuid: 8f6061ae-e0bc-5891-a641-45a71a5c4923

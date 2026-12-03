@@ -1,0 +1,25 @@
+slice_name: Live vessels under way
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: under_way
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  metric:
+    expressionType: SQL
+    sqlExpression: COUNT(*)
+    label: Under way
+  subheader: moving, not moored or anchored
+  y_axis_format: SMART_NUMBER
+query_context: null
+cache_timeout: null
+uuid: 6bcc8119-e2e7-55a4-9e7d-477c5266cce8
+version: 1.0.0
+dataset_uuid: 8f6061ae-e0bc-5891-a641-45a71a5c4923

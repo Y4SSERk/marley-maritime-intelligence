@@ -1,0 +1,22 @@
+slice_name: Median voyage time (h)
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  adhoc_filters: []
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  metric:
+    expressionType: SQL
+    sqlExpression: percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_min) / 60
+    label: Median voyage (h)
+  subheader: departure to arrival
+  y_axis_format: ',.1f'
+query_context: null
+cache_timeout: null
+uuid: 4e531e15-fbf4-5ec8-bb5c-f72d0bf6d2e2
+version: 1.0.0
+dataset_uuid: 4c447957-c2f2-525e-93e0-ddf83442b0f3

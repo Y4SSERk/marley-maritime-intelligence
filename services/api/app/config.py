@@ -17,10 +17,14 @@ class Settings(BaseSettings):
     postgres_password: str = ""
 
     api_cors_origins: str = "http://localhost:5173"
+    # Built web app served at / (copied there by services/Dockerfile).
+    web_dir: str = "/app/web"
     # A vessel is "live" if its last position is newer than this.
     live_max_age_min: int = 30
-    # How often the /ws/live socket pushes new positions.
+    # How often the shared live feed polls PostgreSQL and pushes changes to every /ws/live client.
     live_poll_interval_s: float = 2.0
+    # Upper bound on live vessels kept and sent (the whole Norwegian coast is a few thousand).
+    live_max_vessels: int = 20_000
 
     @property
     def conninfo(self) -> str:

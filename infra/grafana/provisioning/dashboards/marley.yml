@@ -1,0 +1,11 @@
+apiVersion: 1
+
+# Dashboards as code: infra/grafana/dashboards/*.json, mounted read-only. Edit the JSON (or export from the UI).
+providers:
+  - name: marley
+    folder: MARLEY
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 0
+    options:
+      path: /etc/grafana/dashboards

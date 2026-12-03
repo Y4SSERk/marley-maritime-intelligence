@@ -1,0 +1,47 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: ref.fairways
+description: Main (Hovedled) and secondary (Biled) fairways
+owner: data-engineering
+source: Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
+location: s3a://lakehouse/bronze/kystinfo_fairways and postgresql://postgres/marley ref.fairways
+refresh: manual (reference_kystinfo DAG; full snapshot, history in Delta time travel)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: false
+retention: current snapshot
+lineage:
+  upstream:
+  - pipelines/reference/kystinfo
+  downstream:
+  - silver.voyages
+schema:
+- name: fairway_id
+  type: integer
+  nullable: false
+- name: name
+  type: text
+- name: fairway_type
+  type: text
+  nullable: false
+  description: Hovedled | Biled
+- name: fairway_number
+  type: text
+- name: geom
+  type: jsonb
+  nullable: false
+  description: GeoJSON LineString, WGS 84
+- name: length_nm
+  type: double precision
+  nullable: false
+- name: min_lat
+  type: double precision
+  nullable: false
+- name: min_lon
+  type: double precision
+  nullable: false
+- name: max_lat
+  type: double precision
+  nullable: false
+- name: max_lon
+  type: double precision
+  nullable: false
+quality_gates: []

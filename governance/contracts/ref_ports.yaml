@@ -1,0 +1,42 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: ref.ports
+description: One row per UN/LOCODE port, derived from its ISPS facilities
+owner: data-engineering
+source: Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
+location: s3a://lakehouse/bronze/kystinfo_ports and postgresql://postgres/marley ref.ports
+refresh: manual (reference_kystinfo DAG; full snapshot, history in Delta time travel)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: false
+retention: current snapshot
+lineage:
+  upstream:
+  - pipelines/reference/kystinfo
+  downstream:
+  - silver.voyages
+  - API GET /ports
+schema:
+- name: port_id
+  type: text
+  nullable: false
+  description: UN/LOCODE, e.g. NOBGO
+- name: name
+  type: text
+  nullable: false
+  description: Port name
+- name: lat
+  type: double precision
+  nullable: false
+  description: Centre of the main harbour
+- name: lon
+  type: double precision
+  nullable: false
+  description: Centre of the main harbour
+- name: radius_nm
+  type: double precision
+  nullable: false
+  description: Port area radius for arrival detection
+- name: aliases
+  type: text[]
+  nullable: false
+  description: Upper-case strings matched against the AIS destination
+quality_gates: []

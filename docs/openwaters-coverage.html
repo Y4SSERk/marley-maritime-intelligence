@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open Waters AIS stream coverage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .panel { position: absolute; bottom: 24px; left: 12px; z-index: 1000; background: #fff; padding: 12px 14px;
+           border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.2); font-size: 13px; max-width: 330px; }
+  .panel h1 { font-size: 15px; margin: 0 0 6px; }
+  .panel table { border-collapse: collapse; width: 100%; }
+  .panel td { padding: 3px 4px; vertical-align: top; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+  .muted { color: #666; font-size: 12px; margin-top: 6px; }
+  .lbl { background: none; border: none; box-shadow: none; font-weight: 600; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>Open Waters AIS streams (with token)</h1>
+  <table id="legend"></table>
+  <div class="muted" id="total"></div>
+  <div class="muted">Source: <code>DEFAULT_STREAMS_TOKEN</code> in services/ais-producer/src/ais_producer/config.py
+    (minLat,minLon,maxLat,maxLon). Circles = reference ports.</div>
+</div>
+<script>
+  // Exact copy of DEFAULT_STREAMS_TOKEN from config.py ("|" separates the 2 streams)
+  const DEFAULT_STREAMS = "57.8,4.0,63.0,11.5|63.0,5.0,67.0,15.0;67.0,11.0,71.5,31.0";
+  const DEFAULT_BBOXES = DEFAULT_STREAMS.replace("|", ";");
+  const names = ["Stream 1: Skagerrak, Oslofjord, west coast", "Stream 2: Mid-Norway", "Stream 2: Nordland, Troms, Finnmark"];
+  const colors = ["#2563eb", "#dc2626", "#dc2626"];
+  const ports = [
+    ["Oslo", 59.905, 10.740], ["Stavanger", 58.970, 5.730], ["Bergen", 60.395, 5.320],
+    ["Trondheim", 63.440, 10.400], ["Tromsø", 69.650, 18.960]
+  ];
+
+  const map = L.map("map");
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  const boxes = DEFAULT_BBOXES.split(";").map(s => s.split(",").map(Number));
+  const group = L.featureGroup().addTo(map);
+  let total = 0;
+  const legend = document.getElementById("legend");
+  boxes.forEach(([minLat, minLon, maxLat, maxLon], i) => {
+    const area = (maxLat - minLat) * (maxLon - minLon);
+    total += area;
+    L.rectangle([[minLat, minLon], [maxLat, maxLon]], { color: colors[i], weight: 2, fillOpacity: 0.15 })
+      .bindTooltip(`${i + 1}. ${names[i]}`, { permanent: true, direction: "top", className: "lbl" })
+      .bindPopup(`<b>${names[i]}</b><br>Lat ${minLat}–${maxLat} °N<br>Lon ${minLon}–${maxLon} °E<br>${area.toFixed(2)} sq deg`)
+      .addTo(group);
+    legend.insertAdjacentHTML("beforeend",
+      `<tr><td><span class="sw" style="background:${colors[i]}"></span></td><td><b>${i + 1}. ${names[i]}</b><br>` +
+      `${minLat}–${maxLat} °N, ${minLon}–${maxLon} °E · ${area.toFixed(2)} sq deg</td></tr>`);
+  });
+  document.getElementById("total").textContent =
+    `Total ≈ ${total.toFixed(2)} sq deg (token: 400 sq deg, 2 streams × 50 msg/s).`;
+  ports.forEach(([n, lat, lon]) =>
+    L.circleMarker([lat, lon], { radius: 5, color: "#111", fillColor: "#facc15", fillOpacity: 1, weight: 1.5 })
+      .bindTooltip(n, { direction: "right" }).addTo(group));
+  map.fitBounds(group.getBounds(), { paddingTopLeft: [360, 30], paddingBottomRight: [30, 30] });
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: gold.arrival_cube
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/gold/arrival_cube
+published_to: serving.arrival_cube
+refresh: daily (silver_gold DAG, Spark SQL GROUP BY CUBE, pipelines/transform/sql/arrival_cube.sql)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: false
+retention: rebuilt daily
+lineage:
+  upstream:
+  - gold.port_arrivals
+  downstream:
+  - serving.arrival_cube
+  - Superset
+schema:
+- name: port_id
+  type: text
+  nullable: false
+  description: UN/LOCODE or ALL
+- name: port_name
+  type: text
+  description: Port name or 'All ports'
+- name: vessel_type
+  type: text
+  nullable: false
+  description: Vessel group or ALL
+- name: arrival_month
+  type: text
+  nullable: false
+  description: yyyy-MM or ALL
+- name: weather_condition
+  type: text
+  nullable: false
+  description: Weather class or ALL
+- name: grouping_level
+  type: integer
+  nullable: false
+  description: 'Spark GROUPING_ID: 0 finest cells .. 15 grand total'
+- name: arrivals
+  type: bigint
+  nullable: false
+  description: Arrivals
+- name: vessels
+  type: bigint
+  nullable: false
+  description: Distinct vessels
+- name: avg_voyage_min
+  type: double precision
+  description: Average voyage minutes
+- name: median_voyage_min
+  type: double precision
+  description: Approximate median voyage minutes
+- name: avg_dwell_min
+  type: double precision
+  description: Average minutes in port
+- name: avg_distance_nm
+  type: double precision
+  description: Average sailed distance
+- name: avg_wind_speed
+  type: double precision
+  description: Average wind, m/s
+quality_gates:
+- dimensions and arrivals not null
+- arrivals >= 1
+- dimension combination unique

@@ -1,0 +1,48 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.eta_predictions
+owner: ml
+source: derived
+location: postgresql://postgres/marley serving.eta_predictions
+refresh: streaming (stream-processor -> topic eta.predictions -> Kafka Connect upsert on mmsi)
+licence: MARLEY model output
+contains_personal_data: false
+retention: one row per vessel (overwritten)
+lineage:
+  upstream:
+  - kafka:eta.predictions
+  - mlflow:registered ETA model
+  downstream:
+  - API GET /vessels/{mmsi}/eta, /ports/{port}/arrivals
+  - web map
+  - agent
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: predicted_at
+  type: timestamptz
+  nullable: false
+  description: When the prediction was computed
+- name: destination_port_id
+  type: text
+  description: UN/LOCODE of the destination port
+- name: eta_predicted
+  type: timestamptz
+  description: Predicted arrival time
+- name: minutes_remaining
+  type: double precision
+  description: Predicted minutes to arrival (model target)
+- name: ais_eta
+  type: timestamptz
+  description: Crew-reported ETA at prediction time
+- name: model_name
+  type: text
+  description: MLflow registered model name
+- name: model_version
+  type: text
+  description: MLflow model version
+- name: factors
+  type: jsonb
+  description: Main drivers of the prediction (FR-11), JSON
+quality_gates: []

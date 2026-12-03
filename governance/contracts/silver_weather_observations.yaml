@@ -1,0 +1,55 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.weather_observations
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/weather_observations
+refresh: daily (silver_gold DAG, merge)
+licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
+contains_personal_data: false
+retention: 365 days
+partitioned_by:
+- obs_date
+lineage:
+  upstream:
+  - bronze.frost_observations
+  - silver.weather_stations
+  downstream:
+  - gold.port_arrivals
+  - serving.weather_latest
+  - ml:gold.eta_features
+schema:
+- name: station_id
+  type: string
+  nullable: false
+  description: Frost station (SNxxxxx)
+- name: element
+  type: string
+  nullable: false
+  description: Frost element id, e.g. wind_speed
+- name: observed_at
+  type: timestamp
+  nullable: false
+  description: Observation time
+- name: value
+  type: double
+  description: Observed value
+- name: unit
+  type: string
+  description: Unit
+- name: time_resolution
+  type: string
+  description: ISO 8601 duration, e.g. PT1H
+- name: lat
+  type: double
+  description: Station latitude
+- name: lon
+  type: double
+  description: Station longitude
+- name: obs_date
+  type: string
+  nullable: false
+  description: Partition
+quality_gates:
+- station_id, element, observed_at, obs_date not null
+- (station_id, element, observed_at) unique
+- value, lat not null (99 %, warning)

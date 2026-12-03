@@ -1,0 +1,35 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: bronze.hais
+owner: data-engineering
+source: Kystverket historical AIS (HAIS)
+location: s3a://lakehouse/bronze/hais
+refresh: daily (bronze_ingestion DAG, new files in data/landing/hais)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days
+partitioned_by:
+- ingest_date
+lineage:
+  upstream:
+  - file:data/landing/hais
+  downstream:
+  - silver.ais_positions
+  - silver.vessel_static
+schema:
+- name: '"<export'
+  type: columns>"
+  description: The export's columns as strings, snake_case names (mapping in pipelines/config/hais.yaml); `raw` for NMEA exports
+- name: _source_file
+  type: string
+  nullable: false
+  description: Landing file name
+- name: _ingested_at
+  type: timestamp
+  description: Load time
+- name: ingest_date
+  type: string
+  description: Partition, load date
+quality_gates:
+- mapped columns exist (config/hais.yaml)
+- _source_file not null

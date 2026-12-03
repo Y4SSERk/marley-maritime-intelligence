@@ -1,15 +1,18 @@
 apiVersion: 1
 
+# Read-only login (infra/postgres/roles.sql), not the admin account.
 datasources:
   - name: MARLEY PostgreSQL
     type: grafana-postgresql-datasource
     uid: marley-postgres
     url: postgres:5432
-    user: ${POSTGRES_USER}
+    user: marley_bi
     isDefault: true
     jsonData:
       database: ${POSTGRES_DB}
       sslmode: disable
       postgresVersion: 1600
+      maxOpenConns: 5
+      maxIdleConns: 2
     secureJsonData:
-      password: ${POSTGRES_PASSWORD}
+      password: ${BI_DB_PASSWORD}
