@@ -1,19 +1,78 @@
-# Silver and Gold jobs (Spark) — TODO
+# Silver and Gold jobs (Spark)
 
-**Input:** the Bronze tables at `s3a://lakehouse/bronze/`:
+Spark in local mode, one script per job, run by the `silver_gold` DAG (or by hand with
+`docker compose exec airflow python -m transform.<job>`). Thresholds and business rules live in
+[`rules.py`](rules.py); quality gates in [`../quality`](../quality).
 
-| table | content |
-|---|---|
-| `ais_raw` | NMEA lines from the live Open Waters stream, with `source`, `station` and `license` per line, plus Kafka partition and offset |
-| `hais` | historical export, all columns as strings, `_source_file` |
-| `frost_observations` | raw JSON responses, one row per request, `window_date` |
-| `frost_sources` | raw station metadata responses |
-| `ports` | ports reference |
+```
+bronze.ais_raw ──┐                      ┌─> silver.ais_positions ──> silver.voyages ──┐
+bronze.hais ─────┴─> silver_ais ────────┴─> silver.vessel_static ─────────────────────┤
+bronze.frost_* ────> silver_weather ────> silver.weather_observations / _stations ────┼─> gold ─> gold.* + serving.*
+bronze.kystinfo_ports (ports, aliases) ───────────────────────────────────────────────┘
+```
 
-**Silver:** decode and deduplicate positions, then reconstruct voyages and actual arrivals.
+| job | reads | writes | mode |
+|---|---|---|---|
+| `silver_ais` | `bronze.ais_raw`, `bronze.hais` | `silver.ais_positions`, `silver.vessel_static`, `quarantine/silver_ais_positions_rejected` | incremental (watermark on Bronze `_ingested_at`), merge |
+| `silver_weather` | `bronze.frost_observations`, `bronze.frost_sources` | `silver.weather_observations`, `silver.weather_stations` | incremental (watermark on `fetched_at`), merge |
+| `silver_voyages` | `silver.ais_positions`, `bronze.kystinfo_ports` | `silver.voyages` | rebuilds arrivals from the earliest changed day; `--full` rebuilds all |
+| `gold` | Silver tables | `gold.port_arrivals`, `gold.port_arrivals_daily`, `gold.arrival_cube`; publishes `serving.port_arrivals`, `serving.port_arrivals_daily`, `serving.arrival_cube`, `serving.weather_latest` | full rebuild |
 
-**Gold:** the feature table, port arrival aggregates and the OLAP cube.
+Watermarks are stored in `s3a://lakehouse/_state/watermarks`. To reprocess a source from scratch,
+delete its row there (or the whole table) and run the DAG with `full_rebuild`.
 
-**Publish to PostgreSQL:** `serving.port_arrivals` and `serving.weather_latest`.
+## Silver tables
 
-Use `ingestion.common.spark.get_spark` for the session (Delta and S3A are already configured).
+**`silver.ais_positions`** (partitioned by `ts_date`): one position per vessel per 30 s slot.
+`mmsi`, `ts` (receiver time, UTC), `lat`, `lon`, `sog` (kn), `cog`, `heading`, `nav_status`, `msg_type`,
+`source` (`live` | `hais`), `feed` (Open Waters feed or `kystverket-hais`), `license`, `slot`, `_loaded_at`.
+Multi-part NMEA messages are reassembled; AIS "not available" values are null. Rows with an invalid
+MMSI (not 200000000–799999999), timestamp, position or speed (> 60 kn) go to the rejected quarantine
+table with a `reject_reason`.
+
+**`silver.vessel_static`**: latest type 5 data per vessel: `imo`, `call_sign`, `name`, `ship_type`,
+`vessel_type` (group, see `rules.vessel_type`), `length`, `beam`, `draught`, `destination`,
+`destination_port_id` (crew-typed destination matched to a UN/LOCODE through `ref.ports.aliases`),
+`ais_eta`, `updated_at`.
+
+**`silver.weather_observations`** (partitioned by `obs_date`): `station_id`, `element`, `observed_at`,
+`value`, `unit`, `time_resolution`, `lat`, `lon`. **`silver.weather_stations`**: `station_id`, `name`,
+`lat`, `lon`, `masl`.
+
+**`silver.voyages`**: one row per detected arrival (rules in the docstring of
+[`silver_voyages.py`](silver_voyages.py)): `voyage_id`, `mmsi`, `port_id` (arrival port),
+`arrived_at` (first stopped position in the port), `entered_port_at`, `left_at`, `dwell_min`,
+`origin_port_id`, `departed_at`, `duration_min`, `distance_nm`, `n_positions`, `source`,
+`arrived_date`. Origin fields are null when the vessel's previous stop is not in the same unbroken
+track. **These are the training labels**: the minutes remaining at a position are
+`arrived_at - ts` for the positions of that vessel between `departed_at` and `arrived_at`.
+
+## Gold tables
+
+**`gold.port_arrivals`**: Silver voyages joined with vessel data and the weather at the port when the
+vessel arrived (nearest Frost station within 30 nm, observation within 90 min). Adds `port_name`,
+`vessel_type`, `length`, `draught`, `station_id`, `wind_speed`, `weather_condition` (Beaufort classes:
+calm / moderate / strong / gale / unknown), `arrival_date`, `arrival_month`, `arrival_hour`,
+`day_of_week`, `season`. Leisure craft are excluded (GDPR; `GOLD_EXCLUDE_LEISURE=false` keeps them).
+
+**`gold.port_arrivals_daily`**: arrivals, vessels, average voyage and dwell time and wind per port,
+day and vessel type.
+
+**`gold.arrival_cube`**: Spark SQL `GROUP BY CUBE` over port × vessel type × month × weather
+([`sql/arrival_cube.sql`](sql/arrival_cube.sql)); `'ALL'` marks a total and `grouping_level` is the
+Spark `GROUPING_ID` (0 = finest cells, 15 = grand total). Example in Superset:
+
+```sql
+SELECT port_name, weather_condition, arrivals, avg_voyage_min
+FROM serving.arrival_cube
+WHERE vessel_type = 'ALL' AND arrival_month = 'ALL' AND port_id <> 'ALL' AND weather_condition <> 'ALL';
+```
+
+The ETA **feature table** (`gold.eta_features`) belongs to the ML workstream and is built from
+`silver.voyages`, `silver.ais_positions`, `silver.vessel_static` and `silver.weather_observations`.
+
+## Tests
+
+`pipelines/tests/test_spark_pipeline.py` runs every job end to end on synthetic AIS (a cargo ship
+sailing Stavanger → Bergen, a pleasure craft, a duplicate and an invalid message) with Delta on local
+disk; see the command in the [main README](../../README.md#tests).

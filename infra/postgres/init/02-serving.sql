@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS serving.weather_latest (
     PRIMARY KEY (station_id, element)
 );
 
--- TODO (ML): serving.model_metrics (rolling MAE, drift) for Grafana and the agent.
+-- Gold aggregates, data-quality results and serving.model_metrics: see 03-batch.sql.
 
 -- ---------------------------------------------------------------- reference data
 

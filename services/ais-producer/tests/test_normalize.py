@@ -4,13 +4,12 @@ import pytest
 
 from ais_producer.config import DEFAULT_BBOXES, parse_bboxes
 from ais_producer.normalize import (
-    FragmentAssembler,
+    Sentence,
     decode_parts,
     event_parts,
     infer_eta,
     parse_event_time,
     position_record,
-    split_tag_block,
     static_record,
 )
 from ais_producer.source import subscribe_frame
@@ -21,24 +20,8 @@ TYPE5_PART1 = b"!AIVDM,2,1,1,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0
 TYPE5_PART2 = b"!AIVDM,2,2,1,A,88888888880,2*25"
 
 
-def test_tag_block_timestamp_and_source() -> None:
-    line = b"\\s:2573555,c:1764763200*0B\\" + TYPE1
-    sentence = split_tag_block(line, NOW)
-    assert sentence.body == TYPE1
-    assert sentence.source == b"2573555"
-    assert sentence.observed_at == datetime.fromtimestamp(1764763200, tz=UTC)
-
-
-def test_line_without_tag_block_uses_now() -> None:
-    sentence = split_tag_block(TYPE1, NOW)
-    assert sentence.body == TYPE1
-    assert sentence.observed_at == NOW
-
-
 def test_single_part_position_is_decoded_and_cleaned() -> None:
-    parts = FragmentAssembler().push(split_tag_block(TYPE1, NOW))
-    assert parts is not None
-    msg = decode_parts(parts)
+    msg = decode_parts([Sentence(NOW, TYPE1)])
     record = position_record(msg, NOW, NOW)
     assert record is not None
     assert record["mmsi"] == 367380120
@@ -52,11 +35,7 @@ def test_single_part_position_is_decoded_and_cleaned() -> None:
 
 
 def test_type5_static_record() -> None:
-    assembler = FragmentAssembler()
-    first = split_tag_block(TYPE5_PART1, NOW)
-    assert assembler.push(first) is None
-    parts = assembler.push(split_tag_block(TYPE5_PART2, NOW))
-    assert parts is not None
+    parts = [Sentence(NOW, TYPE5_PART1), Sentence(NOW, TYPE5_PART2)]
     record = static_record(decode_parts(parts), NOW)
     assert record["mmsi"] == 351759000
     assert record["imo"] == 9134270
@@ -68,18 +47,6 @@ def test_type5_static_record() -> None:
     assert record["destination"] == "NEW YORK"
     expected_eta = datetime(2027, 5, 15, 14, 0, tzinfo=UTC)  # nearest to Dec 2026 is May 2027
     assert record["ais_eta"] == int(expected_eta.timestamp() * 1000)
-
-
-def test_multi_part_waits_for_all_fragments() -> None:
-    assembler = FragmentAssembler()
-    first = split_tag_block(b"!AIVDM,2,1,3,B,AAAA,0*00", NOW)
-    second = split_tag_block(b"!AIVDM,2,2,3,B,BBBB,2*00", NOW)
-    assert assembler.push(first) is None
-    assert assembler.push(second) == [first, second]
-
-
-def test_non_ais_sentence_is_ignored() -> None:
-    assert FragmentAssembler().push(split_tag_block(b"$GPGGA,1,2,3,4,5,6,7*00", NOW)) is None
 
 
 def test_infer_eta_picks_nearest_year() -> None:
@@ -127,7 +94,7 @@ def test_event_time_keeps_microseconds_of_nanosecond_timestamp() -> None:
 
 def test_open_waters_position_event() -> None:
     parts = event_parts(OW_POSITION_EVENT, NOW)
-    assert len(parts) == 1 and parts[0].source == b"barentswatch/terra"
+    assert len(parts) == 1
     record = position_record(decode_parts(parts), parts[0].observed_at, NOW)
     assert record is not None
     assert record["mmsi"] == 259595000

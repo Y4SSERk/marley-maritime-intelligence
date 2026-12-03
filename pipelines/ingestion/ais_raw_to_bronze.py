@@ -45,8 +45,13 @@ def topic_partitions(bootstrap: str, topic: str) -> list[int]:
     return sorted(info.partitions)
 
 
+def next_offsets(topic: str, last: dict[int, int], partitions: list[int]) -> str:
+    """Spark ``startingOffsets`` JSON: the offset after the last one stored, or -2 (earliest)
+    for a partition never read. Spark needs an entry for every partition of the topic."""
+    return json.dumps({topic: {str(p): (last[p] + 1 if p in last else -2) for p in partitions}})
+
+
 def starting_offsets(spark: SparkSession, path: str, partitions: list[int]) -> str:
-    """Spark needs an offset for every partition: next unread one, or -2 (earliest) for new partitions."""
     if not delta_exists(spark, path):
         return "earliest"
     rows = (
@@ -56,8 +61,7 @@ def starting_offsets(spark: SparkSession, path: str, partitions: list[int]) -> s
         .agg(F.max("kafka_offset").alias("last"))
         .collect()
     )
-    last = {row["kafka_partition"]: row["last"] for row in rows}
-    return json.dumps({TOPIC: {str(p): (last[p] + 1 if p in last else -2) for p in partitions}})
+    return next_offsets(TOPIC, {row["kafka_partition"]: row["last"] for row in rows}, partitions)
 
 
 def main() -> None:

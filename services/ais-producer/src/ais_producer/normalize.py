@@ -1,16 +1,13 @@
-"""Open Waters events and NMEA lines -> clean AIS records.
+"""Open Waters events -> clean AIS records.
 
-Live events (Open Waters) already group the NMEA parts of one message and carry the receiver
-time and station: see ``event_parts``. Plain NMEA lines (e.g. a HAIS export in NMEA) need:
-  * tag blocks (``\\s:station,c:epoch*hh\\!BSVDM...``) carrying the receiver timestamp;
-  * multi-part sentences that must be joined before decoding.
-Both paths decode with pyais and drop AIS "not available" sentinel values (lat 91, speed 102.3, heading 511, ...).
+Each Open Waters event already groups the NMEA parts of one message and carries the receiver time
+(see ``event_parts``). Decoding is pyais; AIS "not available" sentinel values (lat 91, speed 102.3,
+heading 511, ...) are dropped.
 """
 
 from __future__ import annotations
 
 import re
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -20,32 +17,11 @@ from pyais import decode
 POSITION_TYPES = frozenset({1, 2, 3, 18, 19})
 STATIC_TYPES = frozenset({5})
 
-_TAG_TIME = re.compile(rb"(?:^|,)c:(\d+)")
-_TAG_SOURCE = re.compile(rb"(?:^|,)s:([^,*]+)")
-
 
 @dataclass(frozen=True)
 class Sentence:
-    observed_at: datetime  # receiver timestamp from the tag block, else local clock
-    source: bytes  # receiving station from the tag block, b"" if absent
-    body: bytes  # the NMEA sentence without its tag block
-
-
-def split_tag_block(line: bytes, now: datetime) -> Sentence:
-    """Separate an optional NMEA 4.0 tag block from the sentence."""
-    if line.startswith(b"\\"):
-        end = line.find(b"\\", 1)
-        if end > 0:
-            tag, body = line[1:end], line[end + 1 :]
-            observed_at = now
-            if match := _TAG_TIME.search(tag):
-                epoch = int(match.group(1))
-                if epoch > 10**11:  # milliseconds
-                    epoch //= 1000
-                observed_at = datetime.fromtimestamp(epoch, tz=UTC)
-            source = match.group(1) if (match := _TAG_SOURCE.search(tag)) else b""
-            return Sentence(observed_at, source, body)
-    return Sentence(now, b"", line)
+    observed_at: datetime  # receiver timestamp of the event, else local clock
+    body: bytes  # one NMEA sentence
 
 
 _FRACTION = re.compile(r"\.(\d+)")
@@ -64,53 +40,12 @@ def parse_event_time(value: Any, fallback: datetime) -> datetime:
 
 
 def event_parts(event: dict[str, Any], now: datetime) -> list[Sentence]:
-    """The NMEA parts of one Open Waters event, stamped with the event's receiver time and station."""
+    """The NMEA parts of one Open Waters event, stamped with the event's receiver time."""
     nmea = event.get("nmea") or []
     if isinstance(nmea, str):
         nmea = [nmea]
     observed_at = parse_event_time(event.get("time"), now)
-    station = str(event.get("station") or event.get("source") or "").encode()
-    return [Sentence(observed_at, station, line.strip().encode()) for line in nmea if line and line.strip()]
-
-
-class FragmentAssembler:
-    """Collects the parts of multi-part !xxVDM/!xxVDO sentences."""
-
-    def __init__(self, max_age_s: float = 10.0) -> None:
-        self._max_age_s = max_age_s
-        self._pending: dict[tuple[bytes, bytes, bytes], tuple[float, list[Sentence | None]]] = {}
-
-    def push(self, sentence: Sentence) -> list[Sentence] | None:
-        """Return the complete list of parts once the last one arrives, else None."""
-        fields = sentence.body.split(b",")
-        if len(fields) < 7 or fields[0][-3:] not in (b"VDM", b"VDO"):
-            return None
-        try:
-            total, number = int(fields[1]), int(fields[2])
-        except ValueError:
-            return None
-        if total == 1:
-            return [sentence]
-        if not 1 <= number <= total:
-            return None
-
-        now = time.monotonic()
-        self._expire(now)
-        key = (sentence.source, fields[3], fields[4])  # station, sequential id, channel
-        created, parts = self._pending.get(key, (now, [None] * total))
-        if len(parts) != total:  # sequence id reused with a different part count
-            created, parts = now, [None] * total
-        parts[number - 1] = sentence
-        if all(part is not None for part in parts):
-            del self._pending[key]
-            return [part for part in parts if part is not None]
-        self._pending[key] = (created, parts)
-        return None
-
-    def _expire(self, now: float) -> None:
-        stale = [key for key, (created, _) in self._pending.items() if now - created > self._max_age_s]
-        for key in stale:
-            del self._pending[key]
+    return [Sentence(observed_at, line.strip().encode()) for line in nmea if line and line.strip()]
 
 
 def decode_parts(parts: list[Sentence]) -> Any | None:

@@ -14,6 +14,7 @@ import signal
 import time
 from collections import Counter
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from confluent_kafka import KafkaError, Message, Producer
@@ -31,6 +32,8 @@ from .normalize import (
 from .source import read_events
 
 log = logging.getLogger("ais_producer")
+
+HEARTBEAT_INTERVAL_S = 10.0
 
 
 class AisPipeline:
@@ -119,13 +122,15 @@ def main() -> None:
             "bootstrap.servers": settings.kafka_bootstrap,
             "client.id": "marley-ais-producer",
             "enable.idempotence": True,
-            "compression.type": "lz4",
+            "compression.type": "zstd",  # best ratio; the inline Connect schemas compress away
             "linger.ms": 50,
             "queue.buffering.max.messages": 200_000,
         }
     )
     pipeline = AisPipeline(settings, producer)
     next_stats = time.monotonic() + settings.stats_interval_s
+    heartbeat = Path(settings.heartbeat_file)
+    next_heartbeat = 0.0
     log.info("Streaming AIS from %s to %s", settings.openwaters_url, settings.kafka_bootstrap)
     events = read_events(
         settings.openwaters_url,
@@ -139,6 +144,9 @@ def main() -> None:
         for event in events:
             pipeline.handle_event(event)
             producer.poll(0)
+            if time.monotonic() >= next_heartbeat:
+                heartbeat.touch()
+                next_heartbeat = time.monotonic() + HEARTBEAT_INTERVAL_S
             if time.monotonic() >= next_stats:
                 log.info("stats %s", dict(pipeline.stats))
                 pipeline.stats.clear()

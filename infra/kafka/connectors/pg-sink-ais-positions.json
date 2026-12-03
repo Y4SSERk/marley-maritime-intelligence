@@ -1,0 +1,5 @@
+{
+  "topics": "ais.positions",
+  "table.name.format": "serving.ais_positions",
+  "pk.fields": "mmsi,ts"
+}

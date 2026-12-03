@@ -29,10 +29,11 @@ docker-compose.yml          one stack, four profiles: core | batch | bi | ai
 .env.example                every setting and secret (copy to .env)
 infra/                      configuration for off-the-shelf services
   postgres/init/            databases + serving schema (serving.*, ref.*)
-  kafka/create-topics.sh    topics and retention
-  kafka-connect/            JDBC sink image, connectors/*.json, register.sh
-  minio/ airflow/ mlflow/ superset/ grafana/
+  kafka/                    one image for broker + Connect: topics, connect.properties, connectors/*.json
+  airflow/                  Airflow + Spark + MLflow image (also runs the mlflow service)
+  minio/ mlflow/ superset/ grafana/ scripts/
 services/
+  Dockerfile                one image for every Python service (api, ais-producer, ...)
   ais-producer/   ✅        live AIS: Open Waters WebSocket -> Kafka (ais.raw, ais.positions, ais.static)
   api/            ✅        FastAPI: vessels, ETA, ports, weather, /ws/live, /agent/chat (stub)
   stream-processor/  TODO   Quix Streams scoring -> eta.predictions (topic contract in its README)
@@ -40,13 +41,14 @@ services/
   web/            TODO      React + MapLibre map and chat
 pipelines/
   ingestion/      ✅        Bronze loaders: Frost, HAIS, raw AIS topic, Kystinfo reference
-  dags/           ✅        bronze_ingestion (daily), reference_kystinfo (manual)
-  config/frost.yaml         stations and elements to fetch
+  transform/      ✅        Silver (positions, static, weather, voyages + arrivals), Gold, Spark SQL OLAP cube
+  quality/        ✅        Great Expectations gates between layers, quarantine, results in serving.dq_*
+  monitoring/     ✅        live ETA accuracy vs actual arrivals, retraining decision
+  dags/           ✅        bronze_ingestion (daily) -> silver_gold -> eta_retraining; reference_kystinfo (manual)
+  config/                   frost.yaml (stations, elements), hais.yaml (HAIS CSV column mapping)
   reference/kystinfo/       Kystverket GeoJSON: ISPS port facilities, fairways, anchorages (see its README)
-  tests/                    loader unit tests (pyproj only, no Spark)
-  transform/      TODO      Silver/Gold Spark jobs, OLAP cube
-  quality/        TODO      Great Expectations gates
-ml/               TODO      GBT model, baselines, MLflow
+  tests/                    unit tests + an end-to-end Spark test on synthetic AIS
+ml/               TODO      GBT model, baselines, MLflow (retraining contract in its README)
 governance/       TODO      data contracts (template provided), GDPR register
 data/landing/hais/          drop HAIS export files here (git-ignored)
 ```
@@ -57,9 +59,15 @@ data/landing/hais/          drop HAIS export files here (git-ignored)
 cp .env.example .env                                   # then fill in the change-me values
 docker compose --profile core up -d --build            # live AIS -> Kafka -> PostgreSQL -> API
 docker compose --profile batch up -d --build           # MinIO, Airflow (+ Spark local), MLflow
-docker compose --profile bi up -d                      # Superset, Grafana
+docker compose --profile bi up -d --build              # Superset, Grafana
 docker compose --profile ai up -d                      # Ollama
 ```
+
+**Docker footprint.** The stack uses 8 images, and the 3 built here are each shared by several services
+(`marley/kafka`, `marley/app`, `marley/airflow`; see the header of `docker-compose.yml`). Builds keep the pip
+cache in BuildKit, so a rebuild downloads only what changed. Container logs are capped at 30 MB each, and
+telemetry and update checks are off. Kafka compresses with zstd and every topic rolls segments every few hours, so
+retention really frees disk.
 
 | UI | URL |
 |---|---|
@@ -70,15 +78,41 @@ docker compose --profile ai up -d                      # Ollama
 | MLflow | http://localhost:5000 |
 | Superset / Grafana | http://localhost:8088 / http://localhost:3000 |
 
-Run batch ingestion by hand: `docker compose exec airflow python -m ingestion.frost_loader --date 2026-12-01` (also `hais_loader`, `ais_raw_to_bronze`, `kystinfo_loader`).
+Run batch jobs by hand: `docker compose exec airflow python -m ingestion.frost_loader --date 2026-12-01` (also `hais_loader`, `ais_raw_to_bronze`, `kystinfo_loader`), then `python -m transform.silver_ais` (also `silver_weather`, `silver_voyages [--full]`, `gold`).
 
-Tests: `pytest` inside `services/ais-producer` and `services/api` (install `requirements*.txt` first), and `python -m pytest tests` inside `pipelines` (needs `pyproj` and `pytest`).
+### Batch pipeline (Airflow)
+
+```
+bronze_ingestion (@daily)        Frost, HAIS, ais.raw -> Bronze; prune serving.ais_positions
+   │ Dataset s3a://lakehouse/bronze
+silver_gold                      schema -> silver_ais, silver_weather -> silver_voyages -> gold_and_publish
+   │ Dataset postgres://marley/serving/port_arrivals     (quality gates inside every job)
+eta_retraining                   rolling MAE vs actual arrivals -> serving.model_metrics -> train_model on drift
+```
+
+Trigger `silver_gold` with `{"full_rebuild": true}` after a large HAIS backfill or a change to the arrival
+rules, and `eta_retraining` with `{"force": true}` to retrain now. Details:
+[`pipelines/transform`](pipelines/transform/README.md), [`pipelines/quality`](pipelines/quality/README.md).
+
+### Tests
+
+- `pytest` inside `services/ais-producer` and `services/api` (install `requirements*.txt` first).
+- `python -m pytest tests` inside `pipelines`: rules, drift and Kystinfo tests need only `pyproj` and `pytest`;
+  the decoding, offset and end-to-end Spark tests are skipped unless Spark is installed. Run them all in the
+  Airflow image (Delta on local disk, no MinIO or PostgreSQL needed):
+
+  ```bash
+  docker compose run --rm --no-deps --entrypoint bash airflow -c "pip install -q pytest && cd /opt/marley/pipelines && python -m pytest tests"
+  ```
+- Restart and offset test of the speed layer (core profile up, live AIS flowing):
+  `bash infra/scripts/restart_test.sh`. It stops Kafka Connect while AIS keeps flowing and restarts the
+  broker, then checks that the sink resumes from its committed offsets with no lag and no lost positions.
 
 ## Manual setup checklist
 
 | # | What | Where |
 |---|---|---|
-| 1 | Copy `.env.example` to `.env` and set every `change-me` value; generate the Airflow Fernet key | `.env` |
+| 1 | Copy `.env.example` to `.env` and set every `change-me` value; generate the Airflow Fernet key. Each container gets only the variables listed under its `environment:` in `docker-compose.yml`, so a new variable must be added there as well | `.env`, `docker-compose.yml` |
 | 2 | Request a Frost client ID and set `FROST_CLIENT_ID` | https://frost.met.no/auth/requestCredentials.html |
 | 3 | Live AIS comes from the [Open Waters API](https://openwaters.io/api/) and works with no key. Set `OPENWATERS_USER_AGENT` to name the app and a contact (Open Waters starts refusing unnamed clients in 2027). Set the areas in `OPENWATERS_BBOXES`: anonymous use allows 100 sq deg and 20 messages/s per stream, and the default port approaches measured about 19 messages/s. For more coverage, get a free personal token (400 sq deg, 50 messages/s) and set `OPENWATERS_TOKEN` | `.env` `OPENWATERS_*` |
 | 3b | If port 5432 is already taken by a local PostgreSQL, set `POSTGRES_HOST_PORT` (for example 5433) | `.env` |
@@ -86,10 +120,40 @@ Tests: `pytest` inside `services/ais-producer` and `services/api` (install `requ
 | 5 | Get the HAIS export, then set its format, delimiter, header and encoding | `.env` `HAIS_*`, files in `data/landing/hais/` |
 | 6 | Ports come from the Kystinfo ISPS layer (253 UN/LOCODE ports, 631 facilities). Trigger the `reference_kystinfo` DAG once after the first start. Then compare the AIS `destination` spellings seen in `serving.vessel_static` with `ref.ports.aliases` and handle the frequent misses (port radius and cluster size are constants in the loader) | `pipelines/ingestion/kystinfo.py`, Airflow |
 | 7 | Tune `POSITION_MIN_INTERVAL_S` and the 3-day prune of `serving.ais_positions` once you see the real message rate | `.env`, `pipelines/dags/bronze_ingestion.py` |
-| 8 | Measure memory per profile and adjust the `mem_limit` values and `SPARK_DRIVER_MEMORY` | `docker-compose.yml` |
+| 8 | Measure memory per profile with `bash infra/scripts/mem_report.sh` (`WATCH=1` keeps peaks; run it during a Spark job) and adjust `mem_limit` and `SPARK_DRIVER_MEMORY` (see [Memory budget](#memory-budget-16-gb)) | `docker-compose.yml`, `.env` |
+| 8b | Once the HAIS export format is known, put its column names first in `pipelines/config/hais.yaml` | `pipelines/config/hais.yaml` |
 | 9 | Pull the local LLM | `docker compose exec ollama ollama pull <3-4B model>` |
 | 10 | Security: create read-only `analyst` and `engineer` database roles, and dedicated MinIO access keys instead of the root user | PostgreSQL, MinIO console |
 | 11 | When the stream processor and web app exist, uncomment their services | `docker-compose.yml` |
+
+## Memory budget (16 GB)
+
+Every container has a `mem_limit`; a profile uses at most the sum of its limits. About 4 GB stays free for
+the host, Docker Desktop's VM and a browser, so containers get about 12 GB.
+
+| Profile | Services (limit) | Total |
+|---|---|---|
+| shared | postgres (1 GB) | 1 GB |
+| `core` | kafka (1 GB), kafka-connect (768 MB), ais-producer (256 MB), api (256 MB), stream-processor (1 GB, planned) | 3.3 GB |
+| `batch` | kafka (1 GB, shared with core), minio (512 MB), airflow + Spark (4.5 GB), mlflow (768 MB) | 5.8 GB |
+| `bi` | superset (1.5 GB), grafana (256 MB) | 1.8 GB |
+| `ai` | ollama (6 GB, a 3-4B model at 4-bit needs about 3 GB) | 6 GB |
+
+- **Live demo** (`core` + `ai`): about 10.3 GB. **Training** (`batch`, plus `core` for live data): about 9.1 GB.
+- **Measured** (2026-12-03, `core` + `batch`, live AIS, Silver/Gold jobs running; `infra/scripts/mem_report.sh`):
+  airflow peaked at 3.9 GB during a Spark job (so the former 4 GB limit risked an OOM kill), kafka 0.6 GB,
+  kafka-connect 0.35 GB, mlflow 0.27 GB, minio 0.2 GB, postgres 0.1 GB, api 0.09 GB, ais-producer 0.03 GB:
+  about 5.5 GB in total.
+- **Windows / WSL2:** Docker Desktop's VM gets only half the RAM by default (8 GB on a 16 GB laptop). Give it
+  12 GB in `%UserProfile%\.wslconfig` (`[wsl2]` then `memory=12GB`) and run `wsl --shutdown`, or the live demo
+  profiles will not fit.
+- Do not run `ai` and `batch` together: stop one profile (`docker compose --profile ai stop`) before starting the other.
+- **Spark** runs in local mode inside the Airflow container, so its whole heap is `SPARK_DRIVER_MEMORY`
+  (default 2 GB). The Airflow scheduler and webserver take about 1 GB beside it and the Python workers that
+  decode AIS stay under 256 MB each (`spark.python.worker.memory`), so the container limit is 4.5 GB. The
+  `silver_gold` DAG runs one Spark job at a time (`max_active_tasks=1`). Lower `SPARK_DRIVER_MEMORY` to 1536m on
+  a tight machine; raise it (and `mem_limit`) only for large HAIS backfills.
+- **Kafka** and **Connect** heaps are capped at 512 MB (`KAFKA_HEAP_OPTS`).
 
 ---
 

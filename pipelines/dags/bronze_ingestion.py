@@ -1,5 +1,8 @@
 """Daily Bronze ingestion: Frost weather, HAIS files and the raw AIS topic.
 
+When the loads are done (even if one failed, e.g. Frost without a client ID), the BRONZE
+dataset is updated, which starts the silver_gold DAG on whatever landed.
+
 Tasks run one at a time (max_active_tasks=1): each starts its own Spark JVM in local mode,
 and running them together would not fit the 16 GB laptop budget.
 """
@@ -12,6 +15,8 @@ import pendulum
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
+from airflow.utils.trigger_rule import TriggerRule
+from marley_datasets import BRONZE
 
 with DAG(
     dag_id="bronze_ingestion",
@@ -43,5 +48,12 @@ with DAG(
         sql="DELETE FROM serving.ais_positions WHERE ts < now() - interval '3 days';",
     )
 
-    # TODO (data): trigger Silver/Gold jobs and Great Expectations gates after these tasks.
-    [frost, hais, ais_raw] >> prune_positions
+    # Silver jobs read only rows that landed (watermarks), so one failed source does not block the rest.
+    bronze_updated = BashOperator(
+        task_id="bronze_updated",
+        bash_command="echo 'Bronze loads finished'",
+        trigger_rule=TriggerRule.ALL_DONE,
+        outlets=[BRONZE],
+    )
+
+    [frost, hais, ais_raw] >> prune_positions >> bronze_updated

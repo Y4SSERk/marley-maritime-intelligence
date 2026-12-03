@@ -1,0 +1,28 @@
+# How Silver reads Bronze HAIS rows when HAIS_FORMAT=csv (read by transform/silver_ais.py).
+#
+# Bronze keeps the export's columns as strings, with names in snake_case (hais_loader.py).
+# For each field, the first listed column that exists in bronze.hais is used.
+# MANUAL: once the real export is known, put its column names first and set ts_format.
+
+columns:
+  mmsi: [mmsi, userid, user_id]
+  ts: [date_time_utc, timestamp_utc, timestamp, datetime_utc, datetime, date_time, time_utc, time]
+  lat: [lat, latitude]
+  lon: [lon, longitude]
+  sog: [sog, speed_over_ground, speed]
+  cog: [cog, course_over_ground, course]
+  heading: [true_heading, heading]
+  nav_status: [nav_status, navstatus, navigational_status, status]
+  msg_type: [message_nr, msg_type, message_id, message_type, msgtype]
+  # Optional static fields: when ship_type is found, HAIS rows also feed silver.vessel_static.
+  ship_type: [ship_type, shiptype, type_of_ship]
+  name: [name, ship_name, shipname, vessel_name]
+  length: [length, ship_length]
+  draught: [draught, draft]
+  destination: [destination]
+  imo: [imo, imo_number, imonumber]
+  call_sign: [call_sign, callsign]
+
+# Spark datetime pattern of the ts column, e.g. "yyyy-MM-dd HH:mm:ss" or "dd/MM/yyyy HH:mm:ss".
+# Empty: ISO 8601 is parsed, and a numeric column is read as Unix seconds. Times are taken as UTC.
+ts_format: ""

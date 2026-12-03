@@ -13,8 +13,9 @@ DEFAULT_BBOXES = "58.8,9.8,60.0,11.2;58.5,4.5,61.0,6.5;63.0,8.5,64.2,11.0;69.0,1
 
 
 def _env(name: str, default: str | None = None) -> str:
-    value = os.getenv(name, default)
-    if value is None or value == "":
+    # Empty counts as unset: docker-compose passes "" for a variable left blank in .env.
+    value = os.getenv(name) or default
+    if not value:
         raise RuntimeError(f"Missing required environment variable: {name}")
     return value
 
@@ -50,6 +51,7 @@ class Settings:
     stream_timeout_s: float
     stats_interval_s: float
     log_level: str
+    heartbeat_file: str
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -67,4 +69,6 @@ class Settings:
             stream_timeout_s=float(_env("AIS_STREAM_TIMEOUT_S", "60")),
             stats_interval_s=float(_env("STATS_INTERVAL_S", "60")),
             log_level=_env("LOG_LEVEL", "INFO"),
+            # Touched while events flow; the Docker healthcheck reads its age.
+            heartbeat_file=_env("HEARTBEAT_FILE", "/tmp/ais-producer.heartbeat"),
         )
