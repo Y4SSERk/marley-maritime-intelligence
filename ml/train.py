@@ -40,6 +40,7 @@ from quality.gates import exit_on_gate_failure
 from . import dataset, evaluate
 from . import features as fx
 from .model import RATIO_BASE, RATIO_TARGET, GbtModel
+from .promote import promote
 
 log = logging.getLogger("ml.train")
 
@@ -130,14 +131,6 @@ def evaluation_rows(scored: DataFrame) -> list[evaluate.Row]:
     return [evaluate.Row(r[0], r[1], r[2], r[3], r[4], r[5]) for r in scored.select(*cols).toLocalIterator()]
 
 
-def write_export(doc: dict[str, Any]) -> None:
-    EXPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = EXPORT_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(doc), encoding="utf-8")
-    tmp.replace(EXPORT_PATH)  # atomic: the stream processor never reads half a file
-    log.info("Champion exported to %s", EXPORT_PATH)
-
-
 def flat_metrics(report: dict[str, Any]) -> dict[str, float]:
     o = report["overall"]
     metrics = {
@@ -219,10 +212,10 @@ def train(spark: SparkSession, settings: Settings) -> int:
         version = max(client.search_model_versions(f"name = '{MODEL_NAME}' and run_id = '{run.info.run_id}'"),
                       key=lambda v: int(v.version)).version  # fmt: skip
         if champion:
-            # Export first: if writing the file fails, the alias still names the model being served.
-            write_export({**doc, "version": str(version), "run_id": run.info.run_id,
-                          "trained_at": datetime.now(UTC).isoformat()})  # fmt: skip
-            client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version)
+            # Export and alias move together: a failed alias update restores the previous export.
+            promote({**doc, "version": str(version), "run_id": run.info.run_id,
+                     "trained_at": datetime.now(UTC).isoformat()}, EXPORT_PATH,
+                    lambda: client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version))  # fmt: skip
             log.info("%s version %s is now @%s", MODEL_NAME, version, MODEL_ALIAS)
         else:
             log.warning("%s version %s does not beat the baselines: registered, not served", MODEL_NAME, version)

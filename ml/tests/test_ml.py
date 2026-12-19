@@ -115,3 +115,27 @@ def test_champion_rules() -> None:
     assert few["beats_baselines"]["ais_eta"] is None and evaluate.is_champion(few["beats_baselines"])
     assert not evaluate.is_champion({"dist_speed": None, "ais_eta": None})
     assert math.isinf(evaluate.DISTANCE_BANDS[-1][0])
+
+
+def test_failed_alias_update_restores_the_previous_export(tmp_path) -> None:
+    import json
+
+    from ml.promote import promote
+
+    path = tmp_path / "marley-eta.json"
+    path.write_text(json.dumps({"version": "4"}), encoding="utf-8")
+
+    def registry_down() -> None:
+        raise ConnectionError("MLflow unreachable")
+
+    with pytest.raises(ConnectionError):
+        promote({"version": "5"}, path, registry_down)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "4"}
+
+    promote({"version": "5"}, path, lambda: None)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "5"}
+
+    first = tmp_path / "first.json"  # no previous champion: nothing is left behind
+    with pytest.raises(ConnectionError):
+        promote({"version": "1"}, first, registry_down)
+    assert not first.exists()
