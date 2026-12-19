@@ -18,7 +18,7 @@ still works. After reprojection GeoJSON coordinates are `[lon, lat]` (longitude 
 
 ## Loading
 
-`python -m ingestion.kystinfo_loader` (Airflow DAG `reference_kystinfo`) writes `bronze.kystinfo_*` and replaces
+`python -m ingestion.kystinfo_loader` (Airflow DAG `marley_pipeline`, task group `reference`: runs when `ref.ports` is empty, or with `{"reload_reference": true}`) writes `bronze.kystinfo_*` and replaces
 `ref.ports`, `ref.port_facilities`, `ref.fairways` and `ref.anchorages` in PostgreSQL. A port is one UN/LOCODE
 (the prefix of `portfacilityno`): its centre is the densest cluster of facilities of its most common harbour,
 so outlying terminals under the same code (e.g. Austevoll under NOBGO) stay facilities only.

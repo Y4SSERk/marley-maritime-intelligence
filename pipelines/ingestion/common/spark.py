@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import time
-
 from datetime import datetime
 
 from pyspark.sql import DataFrame, SparkSession
@@ -86,16 +85,17 @@ def replace_partition(spark: SparkSession, df: DataFrame, path: str, column: str
     if not delta_exists(spark, path):
         append(df, path, partition_by=column)
         return
-    (
-        df.write.format("delta")
-        .mode("overwrite")
-        .option("replaceWhere", f"{column} = '{value}'")
-        .save(path)
-    )
+    (df.write.format("delta").mode("overwrite").option("replaceWhere", f"{column} = '{value}'").save(path))
 
 
-def merge_new(spark: SparkSession, df: DataFrame, path: str, keys: list[str], partition_by: str | None = None,
-              update_if: str | None = None) -> None:
+def merge_new(
+    spark: SparkSession,
+    df: DataFrame,
+    path: str,
+    keys: list[str],
+    partition_by: str | None = None,
+    update_if: str | None = None,
+) -> None:
     """Upsert ``df`` into a Delta table on ``keys``: insert new rows; update existing ones only when
     ``update_if`` (a condition on t./s.) holds. Re-running the same batch changes nothing.
 

@@ -1,0 +1,229 @@
+dashboard_title: 'MARLEY: port traffic and arrivals'
+description: null
+css: ''
+slug: marley
+certified_by: null
+certification_details: null
+published: true
+uuid: cb9ab951-772d-5ee4-99c4-64825c4df91e
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-1
+    - ROW-2
+    - ROW-3
+    - ROW-4
+    parents:
+    - ROOT_ID
+  HEADER_ID:
+    type: HEADER
+    id: HEADER_ID
+    meta:
+      text: 'MARLEY: port traffic and arrivals'
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - CHART-arrivals_total
+    - CHART-median_voyage
+    - CHART-live_vessels
+    - CHART-live_under_way
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-arrivals_total:
+    type: CHART
+    id: CHART-arrivals_total
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      width: 3
+      height: 30
+      chartId: 1
+      uuid: 3c1ec5e4-faab-505e-9ef7-0781a513aedb
+      sliceName: Arrivals detected
+  CHART-median_voyage:
+    type: CHART
+    id: CHART-median_voyage
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      width: 3
+      height: 30
+      chartId: 2
+      uuid: 4e531e15-fbf4-5ec8-bb5c-f72d0bf6d2e2
+      sliceName: Median voyage time (h)
+  CHART-live_vessels:
+    type: CHART
+    id: CHART-live_vessels
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      width: 3
+      height: 30
+      chartId: 3
+      uuid: b9d3a60c-2698-55b7-932c-0ea5c0796c72
+      sliceName: Live vessels
+  CHART-live_under_way:
+    type: CHART
+    id: CHART-live_under_way
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      width: 3
+      height: 30
+      chartId: 4
+      uuid: 6bcc8119-e2e7-55a4-9e7d-477c5266cce8
+      sliceName: Live vessels under way
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+    - CHART-arrivals_per_day
+    - CHART-traffic_mix
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-arrivals_per_day:
+    type: CHART
+    id: CHART-arrivals_per_day
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      width: 8
+      height: 50
+      chartId: 5
+      uuid: b7562bb9-3f55-5e8d-ae2a-fb2d8fa7fd2a
+      sliceName: Arrivals per day by vessel type
+  CHART-traffic_mix:
+    type: CHART
+    id: CHART-traffic_mix
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      width: 4
+      height: 50
+      chartId: 6
+      uuid: e2bd9d8d-5336-57dd-acd5-2ef124e22fde
+      sliceName: Live traffic by vessel type
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+    - CHART-busiest_ports
+    - CHART-weather_effect
+    - CHART-port_weather_pivot
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-busiest_ports:
+    type: CHART
+    id: CHART-busiest_ports
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      width: 4
+      height: 60
+      chartId: 7
+      uuid: 66b9d37b-9cf3-5b53-82c3-e07f6d71565e
+      sliceName: Busiest ports
+  CHART-weather_effect:
+    type: CHART
+    id: CHART-weather_effect
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      width: 4
+      height: 60
+      chartId: 8
+      uuid: 358924e6-f6eb-5e32-bbe4-6a9cf66cdafa
+      sliceName: Voyage time by weather at arrival (OLAP cube)
+  CHART-port_weather_pivot:
+    type: CHART
+    id: CHART-port_weather_pivot
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      width: 4
+      height: 60
+      chartId: 9
+      uuid: c1ea9ba9-4c43-5a34-867a-9bb23d4f55b6
+      sliceName: 'Arrivals and voyage time: port x weather (OLAP cube)'
+  ROW-4:
+    type: ROW
+    id: ROW-4
+    children:
+    - CHART-latest_arrivals
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-latest_arrivals:
+    type: CHART
+    id: CHART-latest_arrivals
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      width: 12
+      height: 50
+      chartId: 10
+      uuid: c3db007e-af67-5071-9df5-6031f0f21c5b
+      sliceName: Latest arrivals
+metadata:
+  color_scheme: supersetColors
+  refresh_frequency: 0
+  expanded_slices: {}
+  label_colors: {}
+  timed_refresh_immune_slices: []
+  cross_filters_enabled: true
+  default_filters: '{}'
+  chart_configuration: {}
+  native_filter_configuration: []
+  shared_label_colors: {}
+  color_scheme_domain: []
+version: 1.0.0

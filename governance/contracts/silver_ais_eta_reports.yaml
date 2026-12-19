@@ -1,0 +1,34 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.ais_eta_reports
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/ais_eta_reports
+refresh: daily (marley_pipeline DAG, silver_ais job, merge)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per Bronze row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days (purged weekly by transform.maintenance); Delta history for audit
+lineage:
+  upstream:
+  - bronze.ais_raw
+  - bronze.hais
+  downstream:
+  - gold.eta_features (AIS ETA baseline)
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: reported_at
+  type: timestamp
+  nullable: false
+  description: First message (type 5) carrying this destination and ETA
+- name: destination
+  type: string
+  description: Crew-typed destination
+- name: ais_eta
+  type: timestamp
+  nullable: false
+  description: Crew-reported ETA (year inferred)
+quality_gates:
+- none of its own; built from the batch that passed the silver.vessel_static gate

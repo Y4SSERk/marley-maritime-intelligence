@@ -1,6 +1,6 @@
 """Entry point: python -m ais_producer
 
-Reads the Open Waters live AIS WebSocket and writes:
+Reads the Open Waters live AIS WebSocket (up to 2 parallel streams, see OPENWATERS_STREAMS) and writes:
   ais.raw        every NMEA line received, with source and licence (JSON, no key) -> Bronze (daily batch)
   ais.positions  decoded positions, down-sampled per MMSI (Connect JSON) -> PostgreSQL + scoring
   ais.static     type 5 static/voyage data, on change (Connect JSON)    -> PostgreSQL
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import signal
 import time
 from collections import Counter
@@ -19,7 +20,7 @@ from typing import Any
 
 from confluent_kafka import KafkaError, Message, Producer
 
-from .config import Settings
+from .config import Settings, area_sq_deg
 from .envelope import POSITION_SCHEMA, STATIC_SCHEMA, envelope
 from .normalize import (
     POSITION_TYPES,
@@ -29,11 +30,12 @@ from .normalize import (
     position_record,
     static_record,
 )
-from .source import read_events
+from .source import StreamSet
 
 log = logging.getLogger("ais_producer")
 
 HEARTBEAT_INTERVAL_S = 10.0
+THINNING_WARN_RATIO = 0.9  # warn when a stream runs at 90% of its messages/s cap
 
 
 class AisPipeline:
@@ -112,6 +114,26 @@ class AisPipeline:
         self.stats["static_sent"] += 1
 
 
+def log_stream_rates(streams: StreamSet, counts: Counter[str], elapsed_s: float) -> None:
+    """Log events/s per stream; warn near the Open Waters cap, above which events are thinned without notice."""
+    for name in streams.names:
+        rate = counts[name] / elapsed_s
+        limit = streams.rate_limits.get(name)
+        if limit is None:
+            log.info("[%s] %.1f events/s", name, rate)
+        elif rate >= THINNING_WARN_RATIO * limit:
+            log.warning(
+                "[%s] %.1f events/s, at %.0f%% of the %.0f/s cap: events above the cap are thinned, "
+                "so data is probably being lost. Shrink or split this stream's area.",
+                name,
+                rate,
+                100 * rate / limit,
+                limit,
+            )
+        else:
+            log.info("[%s] %.1f events/s (%.0f%% of the %.0f/s cap)", name, rate, 100 * rate / limit, limit)
+
+
 def main() -> None:
     settings = Settings.from_env()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -128,29 +150,43 @@ def main() -> None:
         }
     )
     pipeline = AisPipeline(settings, producer)
-    next_stats = time.monotonic() + settings.stats_interval_s
     heartbeat = Path(settings.heartbeat_file)
     next_heartbeat = 0.0
-    log.info("Streaming AIS from %s to %s", settings.openwaters_url, settings.kafka_bootstrap)
-    events = read_events(
+    tier = "personal token" if settings.openwaters_token else "anonymous"
+    log.info("Streaming AIS from %s (%s) to %s", settings.openwaters_url, tier, settings.kafka_bootstrap)
+    streams = StreamSet(
         settings.openwaters_url,
-        settings.openwaters_bboxes,
+        settings.openwaters_streams,
         settings.openwaters_user_agent,
         settings.openwaters_token,
         settings.stream_timeout_s,
     )
+    for name, boxes in zip(streams.names, settings.openwaters_streams, strict=True):
+        log.info("[%s] %d box(es), %.1f sq deg", name, len(boxes), area_sq_deg(boxes))
+    streams.start()
 
+    stream_events: Counter[str] = Counter()
+    stats_started = time.monotonic()
     try:
-        for event in events:
-            pipeline.handle_event(event)
-            producer.poll(0)
-            if time.monotonic() >= next_heartbeat:
-                heartbeat.touch()
-                next_heartbeat = time.monotonic() + HEARTBEAT_INTERVAL_S
-            if time.monotonic() >= next_stats:
+        while True:
+            try:
+                name, event = streams.events.get(timeout=1.0)
+            except queue.Empty:
+                producer.poll(0)
+            else:
+                pipeline.handle_event(event)
+                stream_events[name] += 1
+                producer.poll(0)
+                if time.monotonic() >= next_heartbeat:
+                    heartbeat.touch()
+                    next_heartbeat = time.monotonic() + HEARTBEAT_INTERVAL_S
+            elapsed = time.monotonic() - stats_started
+            if elapsed >= settings.stats_interval_s:
                 log.info("stats %s", dict(pipeline.stats))
+                log_stream_rates(streams, stream_events, elapsed)
                 pipeline.stats.clear()
-                next_stats = time.monotonic() + settings.stats_interval_s
+                stream_events.clear()
+                stats_started = time.monotonic()
     except KeyboardInterrupt:
         log.info("Stopping")
     finally:

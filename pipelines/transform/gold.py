@@ -4,6 +4,9 @@
                             weather at the port when the vessel arrived (nearest Frost station)
   gold.port_arrivals_daily  arrivals, vessels, voyage and dwell time per port, day and vessel type
   gold.arrival_cube         Spark SQL CUBE over port x vessel type x month x weather (sql/arrival_cube.sql)
+  gold.eta_reconciliation   Lambda reconciliation: each live ETA from the speed layer (Quix -> Kafka ->
+                            serving.eta_predictions_history) next to the actual arrival the batch layer
+                            detected; drift monitoring and the retraining decision read it
   serving.weather_latest    latest observation per Frost station and element
 
 Gold is small, so every run rebuilds it from Silver (old versions stay in Delta time travel).
@@ -26,6 +29,7 @@ from pyspark.sql.window import Window
 
 from ingestion.common.settings import Settings
 from ingestion.common.spark import get_spark, overwrite, read_delta, write_postgres
+from monitoring.drift import MAX_HORIZON_H
 from quality import suites
 from quality.gates import enforce, exit_on_gate_failure
 
@@ -35,11 +39,30 @@ from .silver_voyages import haversine_nm
 log = logging.getLogger("gold")
 
 CUBE_SQL = Path(__file__).with_name("sql") / "arrival_cube.sql"
+RECONCILE_DAYS = 14  # = retention of serving.eta_predictions_history (API housekeeping); drift reads 7 days
+PREDICTIONS_SQL = (
+    "SELECT mmsi, predicted_at, destination_port_id AS port_id, minutes_remaining AS predicted_min, model_version "
+    "FROM serving.eta_predictions_history "
+    f"WHERE predicted_at >= now() - interval '{RECONCILE_DAYS} days' AND minutes_remaining IS NOT NULL"
+)
 
 SERVING_ARRIVAL_COLUMNS = [
-    "port_id", "mmsi", "arrived_at", "voyage_id", "origin_port_id", "departed_at", "duration_min", "distance_nm",
-    "dwell_min", "ship_type", "vessel_type", "length", "wind_speed", "weather_condition", "source",
-]  # fmt: skip
+    "port_id",
+    "mmsi",
+    "arrived_at",
+    "voyage_id",
+    "origin_port_id",
+    "departed_at",
+    "duration_min",
+    "distance_nm",
+    "dwell_min",
+    "ship_type",
+    "vessel_type",
+    "length",
+    "wind_speed",
+    "weather_condition",
+    "source",
+]
 
 
 @F.udf(T.StringType())
@@ -125,16 +148,34 @@ def port_arrivals(spark: SparkSession, settings: Settings) -> DataFrame | None:
         arrivals = arrivals.where(~F.coalesce(F.col("ship_type").isin(*rules.LEISURE_SHIP_TYPES), F.lit(False)))
     arrivals = arrival_weather(arrivals, nearest, weather)
     month = F.month("arrived_at")
-    return arrivals.join(F.broadcast(ports.select("port_id", F.col("name").alias("port_name"))), "port_id", "left").select(
-        "voyage_id", "port_id", "port_name", "mmsi", "arrived_at", "origin_port_id", "departed_at", "duration_min",
-        "distance_nm", "dwell_min", "n_positions", "ship_type", "vessel_type", "length", "draught", "station_id",
-        "wind_speed", weather_udf("wind_speed").alias("weather_condition"), "source",
+    return arrivals.join(
+        F.broadcast(ports.select("port_id", F.col("name").alias("port_name"))), "port_id", "left"
+    ).select(
+        "voyage_id",
+        "port_id",
+        "port_name",
+        "mmsi",
+        "arrived_at",
+        "origin_port_id",
+        "departed_at",
+        "duration_min",
+        "distance_nm",
+        "dwell_min",
+        "n_positions",
+        "ship_type",
+        "vessel_type",
+        "length",
+        "draught",
+        "station_id",
+        "wind_speed",
+        weather_udf("wind_speed").alias("weather_condition"),
+        "source",
         F.to_date("arrived_at").alias("arrival_date"),
         F.date_format("arrived_at", "yyyy-MM").alias("arrival_month"),
         F.hour("arrived_at").alias("arrival_hour"),
         F.date_format("arrived_at", "E").alias("day_of_week"),
         season_udf(month).alias("season"),
-    )  # fmt: skip
+    )
 
 
 def daily(arrivals: DataFrame) -> DataFrame:
@@ -150,6 +191,57 @@ def daily(arrivals: DataFrame) -> DataFrame:
 def cube(spark: SparkSession, arrivals: DataFrame) -> DataFrame:
     arrivals.createOrReplaceTempView("port_arrivals")
     return spark.sql(CUBE_SQL.read_text(encoding="utf-8"))
+
+
+def live_predictions(spark: SparkSession, settings: Settings) -> DataFrame:
+    """Speed-layer output: the live ETAs the stream processor wrote through Kafka Connect."""
+    return spark.read.jdbc(settings.jdbc_url, f"({PREDICTIONS_SQL}) p", properties=settings.jdbc_properties)
+
+
+def reconcile(predictions: DataFrame, arrivals: DataFrame, vessels: DataFrame, exclude_leisure: bool) -> DataFrame:
+    """Each live prediction matched to the first actual arrival at the predicted port within MAX_HORIZON_H.
+
+    status: arrived (matched), pending (horizon not over yet), no_arrival (horizon over, none detected).
+    """
+    p = predictions.join(vessels.select("mmsi", "ship_type"), "mmsi", "left")
+    if exclude_leisure:
+        p = p.where(~F.coalesce(F.col("ship_type").isin(*rules.LEISURE_SHIP_TYPES), F.lit(False)))
+    a = arrivals.select(F.col("mmsi").alias("a_mmsi"), F.col("port_id").alias("a_port"), "arrived_at", "voyage_id")
+    horizon = F.expr(f"INTERVAL {MAX_HORIZON_H} HOURS")
+    matched = p.join(
+        a,
+        (F.col("mmsi") == F.col("a_mmsi"))
+        & (F.col("port_id") == F.col("a_port"))
+        & (F.col("arrived_at") > F.col("predicted_at"))
+        & (F.col("arrived_at") <= F.col("predicted_at") + horizon),
+        "left",
+    )
+    first = F.row_number().over(
+        Window.partitionBy("mmsi", "predicted_at").orderBy(F.col("arrived_at").asc_nulls_last())
+    )
+    actual_min = (F.col("arrived_at").cast("double") - F.col("predicted_at").cast("double")) / 60
+    status = (
+        F.when(F.col("arrived_at").isNotNull(), "arrived")
+        .when(F.col("predicted_at") + horizon > F.current_timestamp(), "pending")
+        .otherwise("no_arrival")
+    )
+    return (
+        matched.withColumn("_rn", first)
+        .where(F.col("_rn") == 1)
+        .select(
+            "mmsi",
+            "predicted_at",
+            "port_id",
+            vessel_type_udf("ship_type").alias("vessel_type"),
+            "model_version",
+            "predicted_min",
+            "arrived_at",
+            "voyage_id",
+            F.round(actual_min, 1).alias("actual_min"),
+            F.round(F.col("predicted_min") - actual_min, 1).alias("error_min"),
+            status.alias("status"),
+        )
+    )
 
 
 def weather_latest(spark: SparkSession, settings: Settings) -> DataFrame | None:
@@ -182,6 +274,16 @@ def run(spark: SparkSession, settings: Settings, publish: bool = True) -> None:
             write_postgres(arrivals.select(*SERVING_ARRIVAL_COLUMNS), settings, "serving.port_arrivals")
             write_postgres(per_day, settings, "serving.port_arrivals_daily")
             write_postgres(olap, settings, "serving.arrival_cube")
+            # The speed layer lives in PostgreSQL, so the reconciliation runs only when publishing.
+            vessels = read_delta(spark, settings.silver("vessel_static"))
+            if vessels is not None:
+                rec = reconcile(live_predictions(spark, settings), arrivals, vessels, settings.gold_exclude_leisure)
+                rec = rec.persist()
+                enforce(spark, settings, rec, "gold.eta_reconciliation", suites.gold_eta_reconciliation())
+                overwrite(rec, settings.gold("eta_reconciliation"))
+                write_postgres(rec, settings, "serving.eta_reconciliation")
+                log.info("Gold ETA reconciliation: %d live predictions", rec.count())
+                rec.unpersist()
         log.info("Gold arrivals: %d rows, cube: %d cells", arrivals.count(), olap.count())
         olap.unpersist()
         arrivals.unpersist()

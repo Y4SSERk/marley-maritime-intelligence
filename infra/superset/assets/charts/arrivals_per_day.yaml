@@ -1,0 +1,36 @@
+slice_name: Arrivals per day by vessel type
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  adhoc_filters: []
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  x_axis: arrival_date
+  time_grain_sqla: P1D
+  metrics:
+  - expressionType: SIMPLE
+    column:
+      column_name: arrivals
+    aggregate: SUM
+    label: Arrivals
+  groupby:
+  - vessel_type
+  stack: Stack
+  show_legend: true
+  legendType: scroll
+  legendOrientation: top
+  row_limit: 10000
+  truncate_metric: true
+  x_axis_title: ''
+  y_axis_format: SMART_NUMBER
+  rich_tooltip: true
+  zoomable: true
+query_context: null
+cache_timeout: null
+uuid: b7562bb9-3f55-5e8d-ae2a-fb2d8fa7fd2a
+version: 1.0.0
+dataset_uuid: 02ca80cd-e8db-55ca-9760-46b3cb4f135e

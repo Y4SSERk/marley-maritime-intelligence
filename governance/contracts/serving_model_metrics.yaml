@@ -1,0 +1,54 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.model_metrics
+owner: ml
+source: derived
+location: postgresql://postgres/marley serving.model_metrics
+refresh: daily (marley_pipeline DAG, ml)
+licence: internal
+contains_personal_data: false
+retention: 365 days
+lineage:
+  upstream:
+  - serving.eta_reconciliation
+  - mlflow
+  downstream:
+  - Grafana model accuracy and drift panels
+  - marley_pipeline retraining decision
+schema:
+- name: computed_at
+  type: timestamptz
+  nullable: false
+  description: Check time
+- name: model_name
+  type: text
+  nullable: false
+  description: Registered model
+- name: model_version
+  type: text
+  description: Version checked
+- name: window_days
+  type: integer
+  nullable: false
+  description: Rolling window
+- name: predictions
+  type: bigint
+  nullable: false
+  description: Predictions matched to an actual arrival
+- name: mae_min
+  type: double precision
+  description: Rolling MAE, minutes
+- name: rmse_min
+  type: double precision
+  description: Rolling RMSE, minutes
+- name: reference_mae_min
+  type: double precision
+  description: Test-set MAE of the registered model
+- name: drift
+  type: boolean
+  nullable: false
+  description: Rolling MAE above reference x (1 + ETA_DRIFT_TOLERANCE)
+- name: retrain_triggered
+  type: boolean
+  nullable: false
+  description: Retraining started by this check
+quality_gates: []

@@ -1,0 +1,69 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.vessel_static
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/vessel_static
+refresh: daily (marley_pipeline DAG, merge)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: latest record per vessel
+lineage:
+  upstream:
+  - bronze.ais_raw
+  - bronze.hais
+  - ref.ports
+  downstream:
+  - gold.port_arrivals
+  - gold.eta_features
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI (unique)
+- name: imo
+  type: bigint
+  description: IMO number
+- name: call_sign
+  type: string
+  description: Radio call sign
+- name: name
+  type: string
+  description: Vessel name
+- name: ship_type
+  type: int
+  description: AIS ship type code
+- name: vessel_type
+  type: string
+  nullable: false
+  description: 'Group: cargo | tanker | passenger | fishing | ... (rules.vessel_type)'
+- name: length
+  type: double
+  description: Metres
+- name: beam
+  type: double
+  description: Metres
+- name: draught
+  type: double
+  description: Metres
+- name: destination
+  type: string
+  description: Crew-typed destination
+- name: destination_port_id
+  type: string
+  description: Destination matched to a UN/LOCODE through ref.ports aliases
+- name: ais_eta
+  type: timestamp
+  description: Crew-reported ETA
+- name: updated_at
+  type: timestamp
+  nullable: false
+  description: Last change
+- name: source
+  type: string
+  description: live | hais
+quality_gates:
+- mmsi, updated_at, vessel_type not null
+- mmsi unique
+- vessel_type in the known set
+- length 1-500 m, draught 0-30 m (warning)

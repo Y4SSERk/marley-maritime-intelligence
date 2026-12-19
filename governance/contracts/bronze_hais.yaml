@@ -1,0 +1,51 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: bronze.hais
+description: One row per line of a HAIS export file, as received (CSV row, CSV header or NMEA sentence)
+owner: data-engineering
+source: Kystverket historical AIS (HAIS), or the synthetic generator (pipelines/tools/generate_hais.py)
+location: s3a://lakehouse/bronze/hais
+refresh: daily (marley_pipeline DAG, bronze.hais_topic_to_bronze; reads Kafka topic hais.raw from the last stored offset)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days (purged weekly by transform.maintenance)
+partitioned_by:
+- ingest_date
+lineage:
+  upstream:
+  - file:data/landing/hais
+  - kafka:hais.raw (Kafka Connect SpoolDir source, infra/kafka/connectors/hais-files-source.json)
+  downstream:
+  - silver.ais_positions
+  - silver.vessel_static
+schema:
+- name: raw
+  type: string
+  description: The line as received; Silver splits CSV lines on the file's header (HAIS_FORMAT, HAIS_CSV_*)
+- name: _source_file
+  type: string
+  nullable: false
+  description: Landing file name (Kafka header file.name)
+- name: _line
+  type: long
+  description: Line number in the file (Kafka header file.offset); the lowest is the CSV header
+- name: kafka_partition
+  type: int
+  nullable: false
+  description: Partition in hais.raw
+- name: kafka_offset
+  type: long
+  nullable: false
+  description: Offset in hais.raw (each message lands once)
+- name: kafka_timestamp
+  type: timestamp
+  description: Time Kafka Connect produced the line
+- name: _ingested_at
+  type: timestamp
+  description: Load time into Bronze
+- name: ingest_date
+  type: string
+  description: Partition, date of kafka_timestamp
+quality_gates:
+- mapped columns exist after the CSV split (config/hais.yaml)
+- _source_file not null

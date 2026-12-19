@@ -1,6 +1,6 @@
 -- Batch layer serving tables: Gold aggregates, data quality results, model monitoring.
 -- Idempotent: runs on a fresh database (docker-entrypoint-initdb.d) and again at the start of
--- every silver_gold DAG run (task ensure_serving_schema), which upgrades an existing database.
+-- every marley_pipeline DAG run (task ensure_serving_schema), which upgrades an existing database.
 -- Written by the Spark jobs in pipelines/transform and pipelines/quality (truncate + insert).
 
 -- ---------------------------------------------------------------- Gold arrivals
@@ -91,7 +91,25 @@ CREATE INDEX IF NOT EXISTS dq_results_table_idx ON serving.dq_results (table_nam
 
 -- ---------------------------------------------------------------- model monitoring
 
--- Live ETA accuracy against actual arrivals, written daily by the eta_retraining DAG
+-- Lambda reconciliation (gold.eta_reconciliation): each live ETA from the speed layer next to the actual
+-- arrival detected by the batch layer, last 14 days. Drift monitoring aggregates it.
+CREATE TABLE IF NOT EXISTS serving.eta_reconciliation (
+    mmsi          bigint      NOT NULL,
+    predicted_at  timestamptz NOT NULL,
+    port_id       text,
+    vessel_type   text,
+    model_version text,
+    predicted_min double precision NOT NULL,  -- speed layer: minutes remaining when predicted
+    arrived_at    timestamptz,                -- batch layer: first actual arrival at that port within 72 h
+    voyage_id     text,
+    actual_min    double precision,           -- arrived_at - predicted_at
+    error_min     double precision,           -- predicted_min - actual_min
+    status        text        NOT NULL,       -- arrived | pending | no_arrival
+    PRIMARY KEY (mmsi, predicted_at)
+);
+CREATE INDEX IF NOT EXISTS eta_reconciliation_predicted_idx ON serving.eta_reconciliation (predicted_at);
+
+-- Live ETA accuracy against actual arrivals, written daily by the marley_pipeline DAG
 -- (Grafana drift panel, agent). One row per check.
 CREATE TABLE IF NOT EXISTS serving.model_metrics (
     computed_at       timestamptz NOT NULL,

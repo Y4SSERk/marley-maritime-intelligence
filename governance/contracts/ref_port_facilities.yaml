@@ -1,0 +1,45 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: ref.port_facilities
+description: ISPS port facilities (terminals)
+owner: data-engineering
+source: Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
+location: s3a://lakehouse/bronze/kystinfo_port_facilities (plus _source file and _ingested_at) and postgresql://postgres/marley ref.port_facilities
+refresh: when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: false
+retention: current snapshot
+lineage:
+  upstream:
+  - pipelines/reference/kystinfo
+  downstream:
+  - silver.voyages
+schema:
+- name: facility_id
+  type: text
+  nullable: false
+  description: e.g. NOBGO-0001
+- name: port_id
+  type: text
+  nullable: false
+  description: UN/LOCODE
+- name: name
+  type: text
+  nullable: false
+- name: harbour
+  type: text
+- name: operator
+  type: text
+- name: functions
+  type: text[]
+  nullable: false
+  description: e.g. {Bulk,Container}
+- name: cruise
+  type: boolean
+  nullable: false
+- name: lat
+  type: double precision
+  nullable: false
+- name: lon
+  type: double precision
+  nullable: false
+quality_gates: []

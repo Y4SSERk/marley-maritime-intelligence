@@ -1,1 +1,1 @@
-"""Live model monitoring used by the eta_retraining DAG."""
+"""Live model monitoring used by the marley_pipeline DAG (ml group)."""

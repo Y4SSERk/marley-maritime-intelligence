@@ -1,0 +1,64 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: gold.eta_reconciliation
+description: Lambda reconciliation, one row per live ETA prediction (speed layer) with the actual arrival the batch layer detected
+owner: ml
+source: derived
+location: s3a://lakehouse/gold/eta_reconciliation
+published_to: serving.eta_reconciliation
+refresh: daily (marley_pipeline DAG, gold.gold_and_publish; last 14 days of predictions, full rebuild)
+licence: NLOD 2.0 (Kystverket)
+contains_personal_data: false
+gdpr_note: Leisure craft (ship types 36, 37) excluded unless GOLD_EXCLUDE_LEISURE=false.
+retention: rebuilt daily over the last 14 days; Delta history for audit
+lineage:
+  upstream:
+  - serving.eta_predictions_history
+  - gold.port_arrivals
+  - silver.vessel_static
+  downstream:
+  - serving.eta_reconciliation
+  - serving.model_metrics (drift, FR-10)
+  - marley_pipeline retraining decision
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel
+- name: predicted_at
+  type: timestamptz
+  nullable: false
+  description: Time of the live prediction
+- name: port_id
+  type: text
+  description: Predicted destination (UN/LOCODE)
+- name: vessel_type
+  type: text
+  description: Vessel group
+- name: model_version
+  type: text
+  description: Model version that scored it
+- name: predicted_min
+  type: double precision
+  nullable: false
+  description: Speed layer, minutes remaining
+- name: arrived_at
+  type: timestamptz
+  description: Batch layer, first actual arrival at that port within 72 h
+- name: voyage_id
+  type: text
+  description: Voyage of that arrival (silver.voyages)
+- name: actual_min
+  type: double precision
+  description: arrived_at - predicted_at, minutes
+- name: error_min
+  type: double precision
+  description: predicted_min - actual_min
+- name: status
+  type: text
+  nullable: false
+  description: arrived | pending | no_arrival
+quality_gates:
+- mmsi, predicted_at, predicted_min, status not null
+- one row per (mmsi, predicted_at)
+- status in arrived, pending, no_arrival
+- actual_min between 0 and 72 h

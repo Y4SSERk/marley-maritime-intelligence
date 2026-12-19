@@ -21,3 +21,9 @@ async def latest_weather(
     radius_km: Annotated[float, Query(gt=0, le=300)] = 50.0,
 ) -> list[StationWeather]:
     return nearest_stations(await stations_with_weather(pool), [(lat, lon)], radius_km)
+
+
+@router.get("/stations", response_model=list[StationWeather])
+async def all_stations(pool: Pool) -> list[StationWeather]:
+    """Every station with its latest observations (for the map's weather layer and the dashboard)."""
+    return await stations_with_weather(pool)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -14,6 +15,7 @@ from ..schemas import (
     RouteWeather,
     TrackPoint,
     VesselDetail,
+    VesselMatch,
     VesselPosition,
     VesselStatic,
     VesselSummary,
@@ -33,7 +35,9 @@ FROM serving.eta_predictions WHERE mmsi = %(mmsi)s
 async def list_vessels(
     request: Request,
     pool: Pool,
-    bbox: Annotated[str | None, Query(description="min_lon,min_lat,max_lon,max_lat", examples=["4,57.5,31.5,71.5"])] = None,
+    bbox: Annotated[
+        str | None, Query(description="min_lon,min_lat,max_lon,max_lat", examples=["4,57.5,31.5,71.5"])
+    ] = None,
     under_way: Annotated[bool, Query(description="Only vessels moving and not moored/anchored")] = False,
     max_age_min: Annotated[int | None, Query(ge=1, le=1440, description="Max age of last position")] = None,
     limit: Annotated[int, Query(ge=1, le=10_000)] = 5000,
@@ -51,11 +55,32 @@ async def list_vessels(
     )
 
 
+@router.get("/search", response_model=list[VesselMatch])
+async def search_vessels(
+    pool: Pool,
+    q: Annotated[str, Query(min_length=2, max_length=40, description="Part of a vessel name")],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[dict]:
+    """Vessels whose AIS name contains `q`, the most recently heard first."""
+    pattern = "%" + q.strip().upper().translate(str.maketrans("", "", "%_\\")) + "%"  # LIKE wildcards are data
+    return await fetch_all(
+        pool,
+        "SELECT s.mmsi, s.name, s.ship_type, s.destination, l.ts AS last_seen FROM serving.vessel_static s "
+        "LEFT JOIN serving.vessel_latest l USING (mmsi) WHERE upper(s.name) LIKE %(p)s "
+        "ORDER BY l.ts DESC NULLS LAST LIMIT %(limit)s",
+        {"p": pattern, "limit": limit},
+    )
+
+
 @router.get("/{mmsi}", response_model=VesselDetail)
 async def vessel_status(mmsi: Mmsi, pool: Pool) -> VesselDetail:
-    position = await fetch_one(pool, "SELECT * FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", {"mmsi": mmsi})
-    static = await fetch_one(pool, "SELECT * FROM serving.vessel_static WHERE mmsi = %(mmsi)s", {"mmsi": mmsi})
-    prediction = await fetch_one(pool, _PREDICTION_SQL, {"mmsi": mmsi})
+    params = {"mmsi": mmsi}
+    # Three independent lookups on separate pool connections: one round trip of latency, not three.
+    position, static, prediction = await asyncio.gather(
+        fetch_one(pool, "SELECT * FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", params),
+        fetch_one(pool, "SELECT * FROM serving.vessel_static WHERE mmsi = %(mmsi)s", params),
+        fetch_one(pool, _PREDICTION_SQL, params),
+    )
     if position is None and static is None:
         raise HTTPException(status_code=404, detail=f"No AIS data for MMSI {mmsi}")
     return VesselDetail(
@@ -94,17 +119,14 @@ async def weather_on_route(
     radius_km: Annotated[float, Query(gt=0, le=200)] = 30.0,
 ) -> RouteWeather:
     position = await fetch_one_or_404(
-        pool, "SELECT lat, lon FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", {"mmsi": mmsi},
-        detail=f"No position for MMSI {mmsi}",
-    )
-    target = await fetch_one(
         pool,
-        "SELECT p.destination_port_id, s.destination FROM serving.vessel_latest l "
+        "SELECT l.lat, l.lon, p.destination_port_id, s.destination FROM serving.vessel_latest l "
         "LEFT JOIN serving.eta_predictions p USING (mmsi) LEFT JOIN serving.vessel_static s USING (mmsi) "
         "WHERE l.mmsi = %(mmsi)s",
         {"mmsi": mmsi},
+        detail=f"No position for MMSI {mmsi}",
     )
-    port = await resolve_port(pool, (target or {}).get("destination_port_id") or (target or {}).get("destination"))
+    port = await resolve_port(pool, position["destination_port_id"] or position["destination"])
     if port is None:
         raise HTTPException(status_code=404, detail=f"Destination of MMSI {mmsi} is unknown or not a known port")
 

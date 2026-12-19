@@ -1,0 +1,54 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.vessel_static
+owner: data-engineering
+source: Open Waters live AIS (Kystverket via BarentsWatch, community stations, aisstream.io)
+location: postgresql://postgres/marley serving.vessel_static
+refresh: streaming (Kafka Connect JDBC sink from compacted topic ais.static, upsert on mmsi)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: one row per vessel (overwritten)
+lineage:
+  upstream:
+  - kafka:ais.static
+  downstream:
+  - API
+  - web map
+  - stream-processor features
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: imo
+  type: bigint
+  description: IMO number
+- name: call_sign
+  type: text
+  description: Radio call sign
+- name: name
+  type: text
+  description: Vessel name
+- name: ship_type
+  type: integer
+  description: AIS ship type code
+- name: length
+  type: double precision
+  description: Length in metres (to_bow + to_stern)
+- name: beam
+  type: double precision
+  description: Beam in metres
+- name: draught
+  type: double precision
+  description: Draught in metres
+- name: destination
+  type: text
+  description: Destination typed by the crew (free text)
+- name: ais_eta
+  type: timestamptz
+  description: Crew-reported ETA (year inferred)
+- name: updated_at
+  type: timestamptz
+  nullable: false
+  description: When the static record last changed
+quality_gates: []

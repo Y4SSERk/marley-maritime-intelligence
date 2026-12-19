@@ -1,0 +1,78 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.ais_positions
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/ais_positions
+refresh: daily (marley_pipeline DAG, incremental merge)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: 365 days (purged weekly by transform.maintenance)
+partitioned_by:
+- ts_date
+lineage:
+  upstream:
+  - bronze.ais_raw
+  - bronze.hais
+  downstream:
+  - silver.voyages
+  - gold.eta_features
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI (200000000-799999999)
+- name: ts
+  type: timestamp
+  nullable: false
+  description: Receiver time, UTC
+- name: lat
+  type: double
+  nullable: false
+  description: Latitude, WGS 84
+- name: lon
+  type: double
+  nullable: false
+  description: Longitude, WGS 84
+- name: sog
+  type: double
+  description: Speed over ground, knots (<= 60)
+- name: cog
+  type: double
+  description: Course over ground, degrees [0, 360)
+- name: heading
+  type: int
+  description: True heading
+- name: nav_status
+  type: int
+  description: AIS navigational status
+- name: msg_type
+  type: int
+  description: AIS message type
+- name: source
+  type: string
+  nullable: false
+  description: live | hais
+- name: feed
+  type: string
+  description: Open Waters feed or kystverket-hais
+- name: license
+  type: string
+  description: Licence of the message
+- name: slot
+  type: bigint
+  nullable: false
+  description: 30 s slot; one position per vessel and slot
+- name: ts_date
+  type: string
+  nullable: false
+  description: Partition, yyyy-MM-dd
+- name: _loaded_at
+  type: timestamp
+  description: Load time
+quality_gates:
+- mmsi, ts, lat, lon, slot, ts_date, source not null
+- mmsi, lat, lon, sog, cog in range
+- source in (live, hais)
+- (mmsi, slot) unique
+- rejected rows -> quarantine/silver_ais_positions_rejected with reject_reason

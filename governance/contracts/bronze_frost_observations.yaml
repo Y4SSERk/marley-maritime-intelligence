@@ -1,0 +1,49 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: bronze.frost_observations
+owner: data-engineering
+source: MET Norway Frost API
+location: s3a://lakehouse/bronze/frost_observations
+refresh: daily (marley_pipeline DAG, bronze)
+licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
+contains_personal_data: false
+retention: 365 days (purged weekly by transform.maintenance)
+partitioned_by:
+- window_date
+lineage:
+  upstream:
+  - https://frost.met.no/observations/v0.jsonld
+  downstream:
+  - silver.weather_observations
+schema:
+- name: request_id
+  type: string
+  nullable: false
+  description: Hash of endpoint + parameters
+- name: endpoint
+  type: string
+  nullable: false
+  description: Frost endpoint
+- name: params
+  type: string
+  nullable: false
+  description: Request parameters, JSON
+- name: http_status
+  type: int
+  nullable: false
+  description: 200, or 404 when Frost has no data
+- name: response_json
+  type: string
+  description: Raw response body
+- name: fetched_at
+  type: timestamp
+  nullable: false
+  description: Request time
+- name: window_date
+  type: string
+  nullable: false
+  description: Partition, day requested
+quality_gates:
+- columns exist
+- request_id, window_date not null
+- http_status in (200, 404)
+- response_json not null

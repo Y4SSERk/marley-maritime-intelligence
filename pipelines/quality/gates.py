@@ -131,9 +131,7 @@ def _validate(df: DataFrame, table: str, checks: list[Check]) -> list[dict[str, 
                 "element_count": outcome.get("element_count"),
                 "unexpected_count": outcome.get("unexpected_count"),
                 "unexpected_percent": outcome.get("unexpected_percent"),
-                "details": json.dumps(
-                    {"kwargs": kwargs, "observed_value": outcome.get("observed_value")}, default=str
-                ),
+                "details": json.dumps({"kwargs": kwargs, "observed_value": outcome.get("observed_value")}, default=str),
             }
         )
     return results
@@ -155,17 +153,35 @@ def _record(spark: SparkSession, settings: Settings, result: GateResult, quarant
     layer = result.table.split(".")[0]
     now = datetime.now(UTC).replace(tzinfo=None)
     rows = [
-        (result.run_id, now, layer, result.table, r["expectation"], r["column_name"], r["severity"], r["success"],
-         r["element_count"], r["unexpected_count"],
-         None if r["unexpected_percent"] is None else float(r["unexpected_percent"]), r["details"])
+        (
+            result.run_id,
+            now,
+            layer,
+            result.table,
+            r["expectation"],
+            r["column_name"],
+            r["severity"],
+            r["success"],
+            r["element_count"],
+            r["unexpected_count"],
+            None if r["unexpected_percent"] is None else float(r["unexpected_percent"]),
+            r["details"],
+        )
         for r in result.results
-    ]  # fmt: skip
+    ]
     failed = result.failed
     run = (
-        result.run_id, now, layer, result.table, result.rows, len(result.results),
-        sum(r["severity"] == CRITICAL for r in failed), sum(r["severity"] == WARNING for r in failed),
-        result.success, quarantine_path,
-    )  # fmt: skip
+        result.run_id,
+        now,
+        layer,
+        result.table,
+        result.rows,
+        len(result.results),
+        sum(r["severity"] == CRITICAL for r in failed),
+        sum(r["severity"] == WARNING for r in failed),
+        result.success,
+        quarantine_path,
+    )
     if os.getenv("DQ_RECORD_TO_POSTGRES", "true").lower() != "true":  # tests run without PostgreSQL
         return
     write_postgres(spark.createDataFrame(rows, RESULT_SCHEMA), settings, "serving.dq_results", mode="append")
@@ -176,18 +192,35 @@ def enforce(spark: SparkSession, settings: Settings, df: DataFrame, table: str, 
     """Validate ``df``; record the outcome; on failure quarantine the batch and raise GateFailed."""
     result = validate(df, table, checks)
     for r in result.failed:
-        log.warning("%s: %s %s failed (%s), %s of %s rows unexpected", table, r["severity"], r["expectation"],
-                    r["column_name"], r["unexpected_count"], r["element_count"])  # fmt: skip
+        log.warning(
+            "%s: %s %s failed (%s), %s of %s rows unexpected",
+            table,
+            r["severity"],
+            r["expectation"],
+            r["column_name"],
+            r["unexpected_count"],
+            r["element_count"],
+        )
     quarantine_path = None
     if not result.success and result.rows:
         quarantine_path = settings.quarantine(table.replace(".", "_"))
-        append(df.withColumn("_dq_run_id", F.lit(result.run_id)).withColumn("_dq_at", F.current_timestamp()),
-               quarantine_path)  # fmt: skip
+        append(
+            df.withColumn("_dq_run_id", F.lit(result.run_id)).withColumn("_dq_at", F.current_timestamp()),
+            quarantine_path,
+        )
     _record(spark, settings, result, quarantine_path)
-    log.info("Gate %s: %s (%d rows, %d expectations, run %s)", table, "PASSED" if result.success else "FAILED",
-             result.rows, len(result.results), result.run_id)  # fmt: skip
+    log.info(
+        "Gate %s: %s (%d rows, %d expectations, run %s)",
+        table,
+        "PASSED" if result.success else "FAILED",
+        result.rows,
+        len(result.results),
+        result.run_id,
+    )
     if not result.success:
-        raise GateFailed(f"Quality gate failed for {table}; batch quarantined at {quarantine_path} (run {result.run_id})")
+        raise GateFailed(
+            f"Quality gate failed for {table}; batch quarantined at {quarantine_path} (run {result.run_id})"
+        )
     return result
 
 

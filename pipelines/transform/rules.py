@@ -25,6 +25,9 @@ POSITION_SLOT_S = 30
 # ---------------------------------------------------------------- Silver: voyages and arrivals
 
 STOP_SPEED_KN = 1.0  # slower than this inside a port area counts as stopped
+# A port area is the port's main circle plus a circle of this radius around each of its ISPS
+# facilities (Kystinfo ssn_ispshavneanlegg): quays outside the main harbour count as the port too.
+FACILITY_RADIUS_NM = 0.5
 NAV_STATUS_MOORED = 5
 MIN_STOP_MIN = 10.0  # a stop shorter than this (pilot pick-up, slow pass, GPS jitter at a berth) is not an arrival
 UNDERWAY_SPEED_KN = 3.0  # outside every port and at least this fast: the vessel is sailing
@@ -79,8 +82,17 @@ def weather_condition(wind_speed_ms: float | None) -> str:
 
 
 def season(month: int) -> str:
-    return {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
-            6: "summer", 7: "summer", 8: "summer"}.get(month, "autumn")  # fmt: skip
+    return {
+        12: "winter",
+        1: "winter",
+        2: "winter",
+        3: "spring",
+        4: "spring",
+        5: "spring",
+        6: "summer",
+        7: "summer",
+        8: "summer",
+    }.get(month, "autumn")
 
 
 # ---------------------------------------------------------------- destination matching

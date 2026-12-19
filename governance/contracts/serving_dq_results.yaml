@@ -1,0 +1,53 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.dq_results
+owner: data-engineering
+source: derived
+location: postgresql://postgres/marley serving.dq_results
+refresh: every Spark job (quality gates)
+licence: internal
+contains_personal_data: false
+retention: 365 days
+lineage:
+  upstream:
+  - pipelines/quality gates
+  downstream:
+  - Grafana data quality panels
+schema:
+- name: run_id
+  type: text
+  nullable: false
+  description: Gate run id
+- name: checked_at
+  type: timestamptz
+  nullable: false
+- name: layer
+  type: text
+  nullable: false
+- name: table_name
+  type: text
+  nullable: false
+- name: expectation
+  type: text
+  nullable: false
+  description: Great Expectations expectation type
+- name: column_name
+  type: text
+- name: severity
+  type: text
+  nullable: false
+  description: critical (blocks the batch) | warning
+- name: success
+  type: boolean
+  nullable: false
+  description: Expectation met
+- name: element_count
+  type: bigint
+- name: unexpected_count
+  type: bigint
+- name: unexpected_percent
+  type: double precision
+  description: Share of rows failing
+- name: details
+  type: jsonb
+  description: Expectation result, JSON
+quality_gates: []

@@ -1,0 +1,50 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: gold.port_arrivals_daily
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/gold/port_arrivals_daily
+published_to: serving.port_arrivals_daily
+refresh: daily (marley_pipeline DAG, full rebuild)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: false
+retention: rebuilt daily
+lineage:
+  upstream:
+  - gold.port_arrivals
+  downstream:
+  - serving.port_arrivals_daily
+  - Superset
+schema:
+- name: port_id
+  type: text
+  nullable: false
+  description: UN/LOCODE
+- name: port_name
+  type: text
+  description: Port name
+- name: arrival_date
+  type: date
+  nullable: false
+  description: Day
+- name: vessel_type
+  type: text
+  nullable: false
+  description: Vessel group
+- name: arrivals
+  type: bigint
+  nullable: false
+  description: Arrivals
+- name: vessels
+  type: bigint
+  nullable: false
+  description: Distinct vessels
+- name: avg_voyage_min
+  type: double precision
+  description: Average voyage minutes
+- name: avg_dwell_min
+  type: double precision
+  description: Average minutes in port
+- name: avg_wind_speed
+  type: double precision
+  description: Average wind at arrival, m/s
+quality_gates: []

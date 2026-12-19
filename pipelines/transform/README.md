@@ -1,6 +1,6 @@
 # Silver and Gold jobs (Spark)
 
-Spark in local mode, one script per job, run by the `silver_gold` DAG (or by hand with
+Spark in local mode, one script per job, run by the `marley_pipeline` DAG (or by hand with
 `docker compose exec airflow python -m transform.<job>`). Thresholds and business rules live in
 [`rules.py`](rules.py); quality gates in [`../quality`](../quality).
 
@@ -13,10 +13,11 @@ bronze.kystinfo_ports (ports, aliases) ─────────────�
 
 | job | reads | writes | mode |
 |---|---|---|---|
-| `silver_ais` | `bronze.ais_raw`, `bronze.hais` | `silver.ais_positions`, `silver.vessel_static`, `quarantine/silver_ais_positions_rejected` | incremental (watermark on Bronze `_ingested_at`), merge |
+| `silver_ais` | `bronze.ais_raw`, `bronze.hais` | `silver.ais_positions`, `silver.vessel_static`, `silver.ais_eta_reports`, `quarantine/silver_ais_positions_rejected` | incremental (watermark on Bronze `_ingested_at`), merge |
 | `silver_weather` | `bronze.frost_observations`, `bronze.frost_sources` | `silver.weather_observations`, `silver.weather_stations` | incremental (watermark on `fetched_at`), merge |
 | `silver_voyages` | `silver.ais_positions`, `bronze.kystinfo_ports` | `silver.voyages` | rebuilds arrivals from the earliest changed day; `--full` rebuilds all |
-| `gold` | Silver tables | `gold.port_arrivals`, `gold.port_arrivals_daily`, `gold.arrival_cube`; publishes `serving.port_arrivals`, `serving.port_arrivals_daily`, `serving.arrival_cube`, `serving.weather_latest` | full rebuild |
+| `gold` | Silver tables, `serving.eta_predictions_history` (speed layer) | `gold.port_arrivals`, `gold.port_arrivals_daily`, `gold.arrival_cube`, `gold.eta_reconciliation`; publishes `serving.port_arrivals`, `serving.port_arrivals_daily`, `serving.arrival_cube`, `serving.eta_reconciliation`, `serving.weather_latest` | full rebuild |
+| `maintenance` | every Delta table | GDPR retention (rows older than 365 days deleted from Bronze, Silver, quarantine), then `OPTIMIZE` and `VACUUM` keeping 30 days of versions | weekly, in `marley_pipeline` (Sunday) |
 
 Watermarks are stored in `s3a://lakehouse/_state/watermarks`. To reprocess a source from scratch,
 delete its row there (or the whole table) and run the DAG with `full_rebuild`.
@@ -34,6 +35,9 @@ table with a `reject_reason`.
 `vessel_type` (group, see `rules.vessel_type`), `length`, `beam`, `draught`, `destination`,
 `destination_port_id` (crew-typed destination matched to a UN/LOCODE through `ref.ports.aliases`),
 `ais_eta`, `updated_at`.
+
+**`silver.ais_eta_reports`**: when each vessel first reported each (destination, AIS ETA): `mmsi`, `reported_at`,
+`destination`, `ais_eta`. The history behind the ETA model's crew-ETA baseline.
 
 **`silver.weather_observations`** (partitioned by `obs_date`): `station_id`, `element`, `observed_at`,
 `value`, `unit`, `time_resolution`, `lat`, `lon`. **`silver.weather_stations`**: `station_id`, `name`,
@@ -68,8 +72,8 @@ FROM serving.arrival_cube
 WHERE vessel_type = 'ALL' AND arrival_month = 'ALL' AND port_id <> 'ALL' AND weather_condition <> 'ALL';
 ```
 
-The ETA **feature table** (`gold.eta_features`) belongs to the ML workstream and is built from
-`silver.voyages`, `silver.ais_positions`, `silver.vessel_static` and `silver.weather_observations`.
+The ETA **feature table** (`gold.eta_features`) belongs to the ML workstream: [`ml/dataset.py`](../../ml/dataset.py)
+rebuilds it from Silver at each training run (see [`ml/README.md`](../../ml/README.md)).
 
 ## Tests
 

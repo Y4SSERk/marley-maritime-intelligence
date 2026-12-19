@@ -1,0 +1,144 @@
+table_name: live_traffic
+main_dttm_col: ts
+description: Vessels with a live position in the last 30 minutes (same rule as the web map)
+default_endpoint: null
+offset: 0
+cache_timeout: 30
+schema: serving
+sql: "SELECT l.mmsi, l.ts, l.sog, l.nav_status,\n       CASE\n    WHEN s.ship_type IS NULL OR s.ship_type = 0 THEN 'unknown'\n\
+  \    WHEN s.ship_type = 30 THEN 'fishing'\n    WHEN s.ship_type IN (36, 37) THEN 'leisure'\n    WHEN s.ship_type BETWEEN\
+  \ 40 AND 49 THEN 'high_speed'\n    WHEN s.ship_type IN (31, 32, 52) OR s.ship_type BETWEEN 50 AND 59 THEN 'service'\n  \
+  \  WHEN s.ship_type BETWEEN 60 AND 69 THEN 'passenger'\n    WHEN s.ship_type BETWEEN 70 AND 79 THEN 'cargo'\n    WHEN s.ship_type\
+  \ BETWEEN 80 AND 89 THEN 'tanker'\n    ELSE 'other' END AS vessel_type,\n       (l.sog >= 0.5 AND (l.nav_status IS NULL\
+  \ OR l.nav_status NOT IN (1, 5, 6))) AS under_way,\n       s.destination, p.destination_port_id, p.minutes_remaining\nFROM\
+  \ serving.vessel_latest AS l\nLEFT JOIN serving.vessel_static AS s USING (mmsi)\nLEFT JOIN serving.eta_predictions AS p\
+  \ USING (mmsi)\nWHERE l.ts > now() - interval '30 minutes'"
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+uuid: 8f6061ae-e0bc-5891-a641-45a71a5c4923
+metrics:
+- metric_name: count
+  verbose_name: Count
+  metric_type: count
+  expression: COUNT(*)
+  description: null
+  d3format: null
+  currency: null
+  extra: {}
+  warning_text: null
+columns:
+- column_name: mmsi
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BIGINT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: ts
+  verbose_name: null
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: sog
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: FLOAT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: nav_status
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: vessel_type
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: STRING
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: under_way
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: BOOLEAN
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: destination
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: STRING
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: destination_port_id
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: STRING
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+- column_name: minutes_remaining
+  verbose_name: null
+  is_dttm: false
+  is_active: true
+  type: FLOAT
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  extra: {}
+version: 1.0.0
+database_uuid: 20208006-36bd-5aaa-943d-7e3164b9c193

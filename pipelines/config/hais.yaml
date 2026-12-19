@@ -1,7 +1,8 @@
 # How Silver reads Bronze HAIS rows when HAIS_FORMAT=csv (read by transform/silver_ais.py).
 #
-# Bronze keeps the export's columns as strings, with names in snake_case (hais_loader.py).
-# For each field, the first listed column that exists in bronze.hais is used.
+# Bronze keeps each export line as received (hais_loader.py); Silver splits CSV lines on the file's
+# header line, with column names in snake_case (transform/silver_ais.py split_hais_csv).
+# For each field, the first listed column that exists in the split rows is used.
 # MANUAL: once the real export is known, put its column names first and set ts_format.
 
 columns:

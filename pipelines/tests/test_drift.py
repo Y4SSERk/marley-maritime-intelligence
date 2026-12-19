@@ -1,4 +1,4 @@
-"""Retraining decision of the eta_retraining DAG."""
+"""Retraining decision of the marley_pipeline DAG (ml group)."""
 
 from monitoring.drift import decide
 

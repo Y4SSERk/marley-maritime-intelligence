@@ -18,7 +18,7 @@ import pytest
 pytest.importorskip("pyspark")
 pytest.importorskip("delta")
 pytest.importorskip("great_expectations")
-from pyais.encode import encode_dict  # noqa: E402
+from pyais.encode import encode_dict
 
 CARGO, LEISURE, JITTER, UNSEEN, BAD = 257111000, 257222000, 257333000, 257444000, 123
 STAVANGER = (58.9700, 5.7300)
@@ -31,14 +31,31 @@ def _sentences(msg: dict) -> list[str]:
 
 
 def _position(mmsi: int, lat: float, lon: float, sog: float, status: int) -> list[str]:
-    return _sentences({"type": 1, "mmsi": mmsi, "lat": lat, "lon": lon, "speed": sog, "course": 0,
-                       "heading": 0, "status": status})  # fmt: skip
+    return _sentences(
+        {"type": 1, "mmsi": mmsi, "lat": lat, "lon": lon, "speed": sog, "course": 0, "heading": 0, "status": status}
+    )
 
 
 def _static(mmsi: int, ship_type: int, name: str) -> list[str]:
-    return _sentences({"type": 5, "mmsi": mmsi, "shipname": name, "ship_type": ship_type, "to_bow": 80,
-                       "to_stern": 20, "to_port": 8, "to_starboard": 8, "draught": 6.5, "destination": "BERGEN",
-                       "month": START.month, "day": START.day, "hour": 12, "minute": 0, "callsign": "LA1234"})  # fmt: skip
+    return _sentences(
+        {
+            "type": 5,
+            "mmsi": mmsi,
+            "shipname": name,
+            "ship_type": ship_type,
+            "to_bow": 80,
+            "to_stern": 20,
+            "to_port": 8,
+            "to_starboard": 8,
+            "draught": 6.5,
+            "destination": "BERGEN",
+            "month": START.month,
+            "day": START.day,
+            "hour": 12,
+            "minute": 0,
+            "callsign": "LA1234",
+        }
+    )
 
 
 def voyage(mmsi: int) -> list[tuple[datetime, list[str]]]:
@@ -88,9 +105,21 @@ def bronze_ais_raw(spark, events, ingested_at: datetime, offset0: int = 0):
     offset = offset0
     for observed, sentences in events:
         for line in sentences:
-            rows.append((line, "barentswatch", "s1", "NLOD-2.0", observed.replace(tzinfo=None),
-                         observed.replace(tzinfo=None), 0, offset, observed.replace(tzinfo=None),
-                         ingested_at.replace(tzinfo=None), observed.strftime("%Y-%m-%d")))  # fmt: skip
+            rows.append(
+                (
+                    line,
+                    "barentswatch",
+                    "s1",
+                    "NLOD-2.0",
+                    observed.replace(tzinfo=None),
+                    observed.replace(tzinfo=None),
+                    0,
+                    offset,
+                    observed.replace(tzinfo=None),
+                    ingested_at.replace(tzinfo=None),
+                    observed.strftime("%Y-%m-%d"),
+                )
+            )
             offset += 1
     return spark.createDataFrame(
         rows,
@@ -106,9 +135,14 @@ def env(tmp_path_factory):
 
     lake = tmp_path_factory.mktemp("lake")
     os.environ.update(
-        LAKEHOUSE_URI=f"file://{lake}", S3_ACCESS_KEY="x", S3_SECRET_KEY="x", POSTGRES_USER="x",
-        POSTGRES_PASSWORD="x", DQ_RECORD_TO_POSTGRES="false", SPARK_DRIVER_MEMORY="1g",
-    )  # fmt: skip
+        LAKEHOUSE_URI=f"file://{lake}",
+        S3_ACCESS_KEY="x",
+        S3_SECRET_KEY="x",
+        POSTGRES_USER="x",
+        POSTGRES_PASSWORD="x",
+        DQ_RECORD_TO_POSTGRES="false",
+        SPARK_DRIVER_MEMORY="1g",
+    )
     from ingestion.common.settings import Settings
     from ingestion.common.spark import get_spark
 
@@ -125,10 +159,12 @@ def pipeline(env):
 
     spark, settings = env
     ports = spark.createDataFrame(
-        [("NOBGO", "Bergen", *BERGEN, 1.5, ["BERGEN", "NOBGO", "NO BGO"]),
-         ("NOSVG", "Stavanger", *STAVANGER, 1.5, ["STAVANGER", "NOSVG"])],
+        [
+            ("NOBGO", "Bergen", *BERGEN, 1.5, ["BERGEN", "NOBGO", "NO BGO"]),
+            ("NOSVG", "Stavanger", *STAVANGER, 1.5, ["STAVANGER", "NOSVG"]),
+        ],
         "port_id string, name string, lat double, lon double, radius_nm double, aliases array<string>",
-    )  # fmt: skip
+    )
     ports.write.format("delta").save(settings.bronze("kystinfo_ports"))
 
     events = voyage(CARGO) + voyage(LEISURE) + jitter(JITTER) + unseen_arrival(UNSEEN)
@@ -140,13 +176,33 @@ def pipeline(env):
 
     # Frost: hourly wind in Bergen (12 m/s: "strong") and the station metadata.
     hours = [START + timedelta(hours=h) for h in range(12)]
-    observations = {"data": [{"sourceId": "SN50540:0", "referenceTime": h.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-                              "observations": [{"elementId": "wind_speed", "value": 12.0, "unit": "m/s",
-                                                "timeOffset": "PT0H", "timeResolution": "PT1H"}]} for h in hours]}  # fmt: skip
-    sources = {"data": [{"id": "SN50540", "name": "BERGEN - FLORIDA", "masl": 12,
-                         "geometry": {"coordinates": [5.3327, 60.383]}}]}  # fmt: skip
-    schema = "request_id string, endpoint string, params string, http_status int, response_json string, " \
-             "fetched_at timestamp, window_date string"  # fmt: skip
+    observations = {
+        "data": [
+            {
+                "sourceId": "SN50540:0",
+                "referenceTime": h.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                "observations": [
+                    {
+                        "elementId": "wind_speed",
+                        "value": 12.0,
+                        "unit": "m/s",
+                        "timeOffset": "PT0H",
+                        "timeResolution": "PT1H",
+                    }
+                ],
+            }
+            for h in hours
+        ]
+    }
+    sources = {
+        "data": [
+            {"id": "SN50540", "name": "BERGEN - FLORIDA", "masl": 12, "geometry": {"coordinates": [5.3327, 60.383]}}
+        ]
+    }
+    schema = (
+        "request_id string, endpoint string, params string, http_status int, response_json string, "
+        "fetched_at timestamp, window_date string"
+    )
     now = datetime.now(UTC).replace(tzinfo=None)
     day = START.strftime("%Y-%m-%d")
     for table, body in (("frost_observations", observations), ("frost_sources", sources)):
@@ -228,6 +284,29 @@ def test_gold_arrivals_cube_and_gdpr(pipeline) -> None:
     assert (daily["port_id"], daily["arrivals"]) == ("NOBGO", 1)
 
 
+def test_lambda_reconciliation_in_gold(pipeline) -> None:
+    """Live predictions (speed layer) meet the arrival the batch layer detected."""
+    from transform import gold
+
+    spark, settings = pipeline
+    arrivals = _delta(spark, settings.gold("port_arrivals"))
+    arrived = arrivals.first()["arrived_at"]
+    predictions = spark.createDataFrame(
+        [
+            (CARGO, arrived - timedelta(hours=2), "NOBGO", 110.0, "4"),  # arrives 120 min later
+            (LEISURE, arrived - timedelta(hours=2), "NOBGO", 100.0, "4"),  # leisure: not in Gold (GDPR)
+            (CARGO, arrived - timedelta(days=5), "NOOSL", 300.0, "4"),  # never reached Oslo
+            (CARGO, datetime.now(UTC).replace(tzinfo=None), "NOOSL", 60.0, "4"),  # still sailing
+        ],
+        "mmsi long, predicted_at timestamp, port_id string, predicted_min double, model_version string",
+    )
+    vessels = _delta(spark, settings.silver("vessel_static"))
+    rows = gold.reconcile(predictions, arrivals, vessels, exclude_leisure=True).orderBy("predicted_at").collect()
+    assert [(r["mmsi"], r["status"]) for r in rows] == [(CARGO, "no_arrival"), (CARGO, "arrived"), (CARGO, "pending")]
+    hit = rows[1]
+    assert (hit["actual_min"], hit["error_min"], hit["vessel_type"]) == (120.0, -10.0, "cargo")
+
+
 def test_rerun_is_idempotent(pipeline) -> None:
     from transform import silver_ais, silver_voyages
 
@@ -246,8 +325,11 @@ def test_bronze_gate_quarantines_a_bad_batch(pipeline) -> None:
 
     spark, settings = pipeline
     garbage = [(START, ["not an AIS sentence"]) for _ in range(20)]
-    append(bronze_ais_raw(spark, garbage, datetime.now(UTC) + timedelta(seconds=5), offset0=10_000),
-           settings.bronze("ais_raw"), partition_by="ingest_date")  # fmt: skip
+    append(
+        bronze_ais_raw(spark, garbage, datetime.now(UTC) + timedelta(seconds=5), offset0=10_000),
+        settings.bronze("ais_raw"),
+        partition_by="ingest_date",
+    )
     with pytest.raises(GateFailed):
         silver_ais.run(spark, settings)
     assert _delta(spark, settings.quarantine("bronze_ais_raw")).count() == 20
@@ -261,7 +343,170 @@ def test_distance_helper_matches_python(pipeline) -> None:
     from transform.silver_voyages import haversine_nm as spark_haversine
 
     spark, _ = pipeline
-    value = spark.range(1).select(spark_haversine(F.lit(STAVANGER[0]), F.lit(STAVANGER[1]), F.lit(BERGEN[0]),
-                                                  F.lit(BERGEN[1]))).first()[0]  # fmt: skip
+    value = (
+        spark.range(1)
+        .select(spark_haversine(F.lit(STAVANGER[0]), F.lit(STAVANGER[1]), F.lit(BERGEN[0]), F.lit(BERGEN[1])))
+        .first()[0]
+    )
     assert value == pytest.approx(haversine_nm(*STAVANGER, *BERGEN))
     assert not math.isnan(value)
+
+
+def test_eta_features_and_exported_model(pipeline) -> None:
+    """gold.eta_features from the synthetic voyage, and a tiny GBT whose JSON export predicts like Spark
+    (a check of ml/train.py's export on toy data, not a training run)."""
+    from pyspark.ml.regression import GBTRegressor
+
+    from ml import dataset
+    from ml import features as fx
+    from ml.model import GbtModel
+    from ml.train import check_export, export_trees, prepare
+
+    spark, settings = pipeline
+    assert dataset.run(spark, settings)
+    table = _delta(spark, settings.gold("eta_features"))
+    rows = table.orderBy("ts").collect()
+    assert {r["mmsi"] for r in rows} == {CARGO}  # the leisure craft is excluded (GDPR)
+    assert 60 <= len(rows) <= 75  # ~340 min under way, one row per 5 minutes
+    labels = [r["minutes_remaining"] for r in rows]
+    assert labels == sorted(labels, reverse=True) and 0 < labels[-1] < labels[0] < 360
+    first = rows[0]
+    assert first["port_id"] == "NOBGO" and first["vessel_type"] == fx.vessel_type_code(70)
+    assert first["dist_speed_min"] == pytest.approx(first["remaining_nm"] / first["sog"] * 60)
+    assert first["ais_eta_min"] is not None  # type 5 report sent in port before departure
+    assert rows[-1]["closing_speed_1h"] == pytest.approx(15.0, rel=0.05)
+    assert any(r["wind_speed"] == 12.0 for r in rows[-10:])  # near Bergen: SN50540 within 30 nm
+
+    data = prepare(table)
+    model = GBTRegressor(featuresCol="features", labelCol="minutes_remaining", maxIter=5, maxDepth=3).fit(data)
+    exported = GbtModel({"features": list(fx.FEATURES), "trees": export_trees(model)})
+    assert check_export(exported, model.transform(data)) < 1e-6
+
+
+def test_training_rows_start_after_the_last_stop_outside_the_port(env) -> None:
+    """A round trip with a call at an unlisted terminal: rows start when the vessel leaves it.
+    A short stop, and waiting inside the destination area, do not cut the voyage."""
+    from ml import dataset
+
+    spark, _ = env
+    t0 = datetime(2026, 12, 1, 8, tzinfo=UTC)
+    radius = 1.5
+    # (minute, sog, nav_status, remaining_nm)
+    track = {
+        "terminal": [(0, 12, 0, 8.0), (20, 0.1, 5, 6.0), (30, 0.1, 5, 6.0), (40, 0.2, 5, 6.0),  # 20 min moored
+                     (50, 11, 0, 4.0), (60, 11, 0, 2.0)],
+        "short": [(0, 12, 0, 8.0), (10, 0.3, 0, 6.0), (15, 0.3, 0, 6.0), (20, 12, 0, 4.0)],  # 5 min: kept
+        "inside": [(0, 12, 0, 4.0), (10, 0.0, 1, 1.0), (40, 0.0, 1, 1.0), (50, 3, 0, 1.2)],  # waiting in port
+        "two": [(0, 0.0, 5, 9.0), (15, 0.0, 5, 9.0), (25, 12, 0, 7.0), (30, 0.1, 5, 5.0), (45, 0.1, 5, 5.0),
+                (50, 10, 0, 3.0)],
+    }  # fmt: skip
+    rows = [
+        (voyage, t0 + timedelta(minutes=m), float(sog), status, nm, radius)
+        for voyage, points in track.items()
+        for m, sog, status, nm in points
+    ]
+    df = spark.createDataFrame(rows, "voyage_id string, ts timestamp, sog double, nav_status int, "
+                                     "remaining_nm double, radius_nm double")  # fmt: skip
+    starts = {r["voyage_id"]: r["leg_start"] for r in dataset.leg_starts(df).collect()}
+    assert starts == {
+        "terminal": t0.replace(tzinfo=None) + timedelta(minutes=40),
+        "two": t0.replace(tzinfo=None) + timedelta(minutes=45),  # the last of two stops
+    }
+
+
+def test_gdpr_retention_purge(env) -> None:
+    from transform import maintenance
+
+    spark, settings = env
+    path = settings.bronze("retention_probe")
+    old = (datetime.now(UTC) - timedelta(days=maintenance.RETENTION_DAYS + 3)).strftime("%Y-%m-%d")
+    new = datetime.now(UTC).strftime("%Y-%m-%d")
+    spark.createDataFrame([(1, old), (2, new)], "mmsi long, ingest_date string").write.format("delta").save(path)
+    maintenance.purge(spark, path, "ingest_date")
+    assert [r["mmsi"] for r in _delta(spark, path).collect()] == [2]
+
+
+def test_hais_csv_split_uses_each_files_header(env, tmp_path) -> None:
+    """Kafka Connect lines -> columns named by each file's own header, even one read in an earlier batch."""
+    from dataclasses import replace
+
+    from transform.silver_ais import hais_mapping, split_hais_csv
+
+    spark, settings = env
+    s = replace(settings, lakehouse_uri=f"file://{tmp_path}", hais_delimiter=";", hais_header=True)
+    lines = [
+        ("mmsi;date_time_utc;lat;lon;sog", "a.csv", 1),
+        ("257000001;2026-12-18 10:00:00;60.39;5.32;12.5", "a.csv", 2),
+        ('\ufeff"MMSI";"Lat";"Lon";"Date_Time_UTC"', "b.csv", 1),
+        ("257000002;58.97;5.73;2026-12-18 11:00:00", "b.csv", 2),
+    ]
+    now = datetime.now(UTC)
+    bronze = spark.createDataFrame(
+        [(raw, f, n, now) for raw, f, n in lines], "raw string, _source_file string, _line long, _ingested_at timestamp"
+    )
+    bronze.write.format("delta").save(s.bronze("hais"))
+    batch = bronze.where("NOT (_source_file = 'b.csv' AND _line = 1)")
+
+    split = split_hais_csv(spark, s, batch)
+    rows = {r["_source_file"]: r for r in split.collect()}
+    assert set(rows) == {"a.csv", "b.csv"}
+    assert (rows["a.csv"]["lat"], rows["a.csv"]["date_time_utc"]) == ("60.39", "2026-12-18 10:00:00")
+    assert (rows["b.csv"]["mmsi"], rows["b.csv"]["lon"], rows["b.csv"]["sog"]) == ("257000002", "5.73", None)
+    assert {"mmsi", "ts", "lat", "lon"} <= set(hais_mapping(split.columns)[0])
+
+
+def test_kystinfo_bronze_keeps_source_and_ingestion_time(env) -> None:
+    from ingestion.kystinfo_loader import SCHEMAS, bronze_frame
+
+    spark, _ = env
+    row = {"port_id": "NOBGO", "name": "Bergen", "lat": 60.395, "lon": 5.32, "radius_nm": 1.5, "aliases": ["BERGEN"]}
+    df = spark.createDataFrame([[row[f.name] for f in SCHEMAS["ports"].fields]], SCHEMAS["ports"])
+    out = bronze_frame(df, "ports").collect()[0]
+    assert out["_source"] == "kystinfo/ssn_ispshavneanlegg.geojson"
+    assert out["_ingested_at"] is not None and out["port_id"] == "NOBGO"
+
+
+def test_weather_join_finds_the_nearest_station_across_grid_cells(env) -> None:
+    from ml.dataset import CELL_LAT, add_weather
+
+    spark, _ = env
+    ts = datetime(2026, 12, 10, 12, 15, tzinfo=UTC)
+    edge = 121 * CELL_LAT  # 60.5 deg N: the position sits just south of a cell edge
+    rows = spark.createDataFrame(
+        [("v1", ts, edge - 0.01, 5.0)], "voyage_id string, ts timestamp, lat double, lon double"
+    )
+    stations = spark.createDataFrame(
+        [("NEAR", edge + 0.05, 5.0), ("SAME_CELL", edge - 0.2, 5.0), ("FAR", edge + 0.7, 5.0)],
+        "station_id string, lat double, lon double",
+    )
+    weather = spark.createDataFrame(
+        [
+            (s, "wind_speed", v, datetime(2026, 12, 10, 12, 0, tzinfo=UTC))
+            for s, v in (("NEAR", 1.0), ("SAME_CELL", 2.0), ("FAR", 3.0))
+        ],
+        "station_id string, element string, value double, observed_at timestamp",
+    )
+    assert add_weather(rows, stations, weather).first()["wind_speed"] == 1.0  # 3.6 nm away, in the next cell
+    only_far = stations.where("station_id = 'FAR'")  # 42 nm: beyond the 30 nm limit
+    assert add_weather(rows, only_far, weather).first()["wind_speed"] is None
+
+
+def test_ais_eta_baseline_ignores_reports_for_another_port(env) -> None:
+    from ml.dataset import add_ais_eta
+
+    spark, _ = env
+    ts = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    rows = spark.createDataFrame(
+        [("v1", ts, CARGO, "NOBGO", ts - timedelta(hours=2))],
+        "voyage_id string, ts timestamp, mmsi long, port_id string, departed_at timestamp",
+    )
+
+    def reports(destination: str):
+        return spark.createDataFrame(
+            [(CARGO, ts - timedelta(hours=3), destination, ts + timedelta(hours=4))],
+            "mmsi long, reported_at timestamp, destination string, ais_eta timestamp",
+        )
+
+    aliases = {"BERGEN": "NOBGO", "OSLO": "NOOSL"}
+    assert add_ais_eta(rows, reports("OSLO"), aliases).first()["ais_eta_min"] is None
+    assert add_ais_eta(rows, reports("BERGEN"), aliases).first()["ais_eta_min"] == 240.0

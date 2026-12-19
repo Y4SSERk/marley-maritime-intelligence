@@ -1,7 +1,7 @@
 """NMEA AIS decoding for Silver (plain Python with pyais, no Spark; unit-tested).
 
 Bronze keeps one NMEA sentence per row. Silver groups the parts of multi-part messages
-(see ``sentence_info``), then decodes each message with ``decode_message``. AIS "not
+(Spark, transform/silver_ais.py), then decodes each message with ``decode_message``. AIS "not
 available" values (lat 91, lon 181, speed 102.3, course 360, heading 511, ETA month 0 ...)
 become None, the same rules as the live producer (services/ais-producer normalize.py).
 """
@@ -9,7 +9,6 @@ become None, the same rules as the live producer (services/ais-producer normaliz
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -19,14 +18,6 @@ POSITION_TYPES = frozenset({1, 2, 3, 18, 19})
 STATIC_TYPES = frozenset({5})
 
 _TAG_BLOCK = re.compile(r"^\\([^\\]*)\\")
-
-
-@dataclass(frozen=True)
-class SentenceInfo:
-    count: int  # number of parts of the message
-    number: int  # this part, 1-based
-    seq_id: str  # sequential message id shared by the parts ("" for single-part)
-    channel: str
 
 
 def split_tag_block(line: str) -> tuple[dict[str, str], str]:
@@ -41,30 +32,6 @@ def split_tag_block(line: str) -> tuple[dict[str, str], str]:
         if key and value:
             tags[key] = value
     return tags, line[match.end() :]
-
-
-def tag_time(tags: dict[str, str]) -> datetime | None:
-    """Receiver time from the tag block ``c:`` field (Unix seconds or milliseconds)."""
-    value = tags.get("c")
-    if not value or not value.isdigit():
-        return None
-    seconds = int(value) / 1000 if len(value) > 11 else int(value)
-    return datetime.fromtimestamp(seconds, UTC)
-
-
-def sentence_info(line: str) -> SentenceInfo | None:
-    """Fragment fields of an ``!xxVDM``/``!xxVDO`` sentence, or None if it is not one."""
-    _, sentence = split_tag_block(line)
-    fields = sentence.split(",")
-    if len(fields) < 7 or not re.fullmatch(r"[!$][A-Z]{2}VD[MO]", fields[0]):
-        return None
-    try:
-        count, number = int(fields[1]), int(fields[2])
-    except ValueError:
-        return None
-    if not 1 <= number <= count <= 9:
-        return None
-    return SentenceInfo(count, number, fields[3], fields[4])
 
 
 def _num(value: Any) -> float | None:

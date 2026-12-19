@@ -1,0 +1,33 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: silver.weather_stations
+owner: data-engineering
+source: derived
+location: s3a://lakehouse/silver/weather_stations
+refresh: daily (marley_pipeline DAG)
+licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
+contains_personal_data: false
+retention: latest record per station
+lineage:
+  upstream:
+  - bronze.frost_sources
+  downstream:
+  - silver.weather_observations
+  - gold.port_arrivals
+schema:
+- name: station_id
+  type: string
+  nullable: false
+  description: Frost station
+- name: name
+  type: string
+  description: Station name
+- name: lat
+  type: double
+  description: Latitude
+- name: lon
+  type: double
+  description: Longitude
+- name: masl
+  type: double
+  description: Metres above sea level
+quality_gates: []

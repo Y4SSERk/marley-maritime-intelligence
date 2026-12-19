@@ -1,0 +1,38 @@
+slice_name: Voyage time by weather at arrival (OLAP cube)
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: port_id = 'ALL' AND vessel_type = 'ALL' AND arrival_month = 'ALL' AND weather_condition <> 'ALL'
+  time_range: No filter
+  extra_form_data: {}
+  dashboards: []
+  x_axis: weather_condition
+  metrics:
+  - expressionType: SIMPLE
+    column:
+      column_name: avg_voyage_min
+    aggregate: MAX
+    label: Average voyage (min)
+  - expressionType: SIMPLE
+    column:
+      column_name: median_voyage_min
+    aggregate: MAX
+    label: Median voyage (min)
+  groupby: []
+  row_limit: 10
+  show_legend: true
+  legendOrientation: top
+  y_axis_format: ',.0f'
+  x_axis_sort: Average voyage (min)
+  x_axis_sort_asc: true
+query_context: null
+cache_timeout: null
+uuid: 358924e6-f6eb-5e32-bbe4-6a9cf66cdafa
+version: 1.0.0
+dataset_uuid: 56697bd0-4036-5f00-9a4a-944da0362db4

@@ -1,0 +1,56 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: serving.vessel_latest
+owner: data-engineering
+source: Open Waters live AIS (Kystverket via BarentsWatch, community stations, aisstream.io)
+location: postgresql://postgres/marley serving.vessel_latest
+refresh: streaming (Kafka Connect JDBC sink, upsert on mmsi)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
+contains_personal_data: true
+gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
+retention: one row per vessel (overwritten)
+lineage:
+  upstream:
+  - kafka:ais.positions
+  downstream:
+  - API GET /vessels, /ws/live
+  - web live map
+  - 'agent: vessel status'
+  - Grafana
+schema:
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Maritime Mobile Service Identity (vessel radio id)
+- name: ts
+  type: timestamptz
+  nullable: false
+  description: Receiver timestamp of the position (AIS tag block c:), UTC
+- name: lat
+  type: double precision
+  nullable: false
+  description: Latitude, WGS 84
+- name: lon
+  type: double precision
+  nullable: false
+  description: Longitude, WGS 84
+- name: sog
+  type: double precision
+  description: Speed over ground, knots
+- name: cog
+  type: double precision
+  description: Course over ground, degrees
+- name: heading
+  type: integer
+  description: True heading, degrees (511 = not available)
+- name: nav_status
+  type: integer
+  description: AIS navigational status (0 under way, 1 anchored, 5 moored, ...)
+- name: msg_type
+  type: integer
+  nullable: false
+  description: AIS message type (1, 2, 3, 18, 19)
+- name: received_at
+  type: timestamptz
+  nullable: false
+  description: Producer wall clock when the message was received
+quality_gates: []

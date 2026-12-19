@@ -5,6 +5,8 @@
 # Local data (landing files, exports)
 data/landing/
 data/exports/
+data/models/*
+!data/models/.gitkeep
 
 # Python
 __pycache__/

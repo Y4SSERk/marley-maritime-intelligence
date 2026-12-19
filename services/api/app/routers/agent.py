@@ -1,22 +1,54 @@
-"""Agent chat endpoint. The contract is fixed here; the LangGraph agent is plugged in later.
+"""Assistant chat endpoint (FR-09): the text-to-query assistant in services/agent (package marley_agent).
 
-TODO (ML/AI): build the agent in services/agent and call it from `chat`. Its four tools
-should call this API's own endpoints:
-  vessel status      -> GET /vessels/{mmsi}
-  ETA and factors    -> GET /vessels/{mmsi}/eta
-  arrivals for port  -> GET /ports/{port}/arrivals
-  weather on route   -> GET /vessels/{mmsi}/weather
+A question becomes one query (rules first, a small Ollama model only when needed), the query runs
+against this API's own endpoints in process (no network hop), and the answer is a fixed template:
+  vessel status      -> GET /vessels/{mmsi}   (names resolved with GET /vessels/search)
+  ETA and factors    -> GET /vessels/{mmsi}
+  arrivals for port  -> GET /ports/{port}/arrivals (+ crew ETAs from GET /vessels)
+  weather            -> GET /weather/latest, GET /vessels/{mmsi}/weather
+
+503 only when a question needs the LLM and Ollama is down or the model is not pulled.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+import asyncio
+import logging
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
 
 from ..schemas import ChatRequest, ChatResponse
 
 router = APIRouter(prefix="/agent", tags=["agent"])
+log = logging.getLogger("agent")
+_lock = asyncio.Lock()
+
+
+async def get_agent(request: Request) -> Any:
+    app = request.app
+    async with _lock:
+        if getattr(app.state, "agent", None) is None:
+            from marley_agent import create_agent
+
+            settings = app.state.settings
+            client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://marley", timeout=30)
+            app.state.agent = create_agent(client, settings.ollama_url, settings.agent_model)
+    return app.state.agent
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
-    raise HTTPException(status_code=501, detail="Agent not implemented yet")
+async def chat(body: ChatRequest, request: Request) -> ChatResponse:
+    from marley_agent import AgentUnavailable
+
+    agent = await get_agent(request)
+    try:
+        answer, conversation_id, sources = await asyncio.wait_for(
+            agent.chat(body.message, body.conversation_id), timeout=request.app.state.settings.agent_timeout_s
+        )
+    except AgentUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except TimeoutError as error:
+        raise HTTPException(status_code=504, detail="The assistant took too long; try a shorter question") from error
+    return ChatResponse(answer=answer, conversation_id=conversation_id, sources=sources)

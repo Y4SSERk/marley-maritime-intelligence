@@ -1,18 +1,22 @@
-# Data contract template: copy to <layer>_<table>.yaml
-table: bronze.example
-owner: data-engineering
-source: Open Waters live AIS | Kystverket HAIS | MET Norway Frost | derived
-location: s3a://lakehouse/bronze/example
-refresh: daily | streaming | manual
-licence: NLOD 2.0 (Kystverket, also via BarentsWatch on Open Waters) | per-row `license` for other Open Waters feeds | CC BY 4.0 (MET Norway)
+# Data contract template: copy to <layer>_<table>.yaml (e.g. silver_voyages.yaml). Checked by governance/tests.
+table: silver.example
+description: One line on what a row is
+owner: data-engineering | ml | apps
+source: Open Waters live AIS | Kystverket HAIS | MET Norway Frost | Kystverket Kystinfo | derived
+location: s3a://lakehouse/silver/example | postgresql://postgres/marley serving.example
+published_to: serving.example   # optional: the PostgreSQL copy of a Gold table
+refresh: daily (DAG name) | streaming (topic) | manual
+licence: NLOD 2.0 (Kystverket) | NLOD 2.0 and CC BY 4.0 (MET Norway) | internal
 contains_personal_data: false
+gdpr_note: required when contains_personal_data is true (what makes it personal data)
 retention: 365 days
+partitioned_by: []
 lineage:
-  upstream: []
-  downstream: []
-schema:
+  upstream: []     # tables (layer.table), topics (kafka:...), files or APIs
+  downstream: []   # tables, API endpoints, dashboards
+schema:            # PostgreSQL tables: exactly the DDL columns, in order, with the DDL types
   - name: column_name
     type: string
-    nullable: true
+    nullable: false   # omit when nullable
     description: ""
-quality_gates: []
+quality_gates: []  # the Great Expectations checks of pipelines/quality/suites.py, in words
