@@ -215,7 +215,8 @@ def train(spark: SparkSession, settings: Settings) -> int:
             # Export and alias move together: a failed alias update restores the previous export.
             promote({**doc, "version": str(version), "run_id": run.info.run_id,
                      "trained_at": datetime.now(UTC).isoformat()}, EXPORT_PATH,
-                    lambda: client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version))  # fmt: skip
+                    lambda: client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version),
+                    lambda: client.get_model_version_by_alias(MODEL_NAME, MODEL_ALIAS).version == str(version))  # fmt: skip
             log.info("%s version %s is now @%s", MODEL_NAME, version, MODEL_ALIAS)
         else:
             log.warning("%s version %s does not beat the baselines: registered, not served", MODEL_NAME, version)

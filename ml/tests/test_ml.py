@@ -139,3 +139,52 @@ def test_failed_alias_update_restores_the_previous_export(tmp_path) -> None:
     with pytest.raises(ConnectionError):
         promote({"version": "1"}, first, registry_down)
     assert not first.exists()
+
+
+def test_promotion_edge_cases(tmp_path, monkeypatch) -> None:
+    import json
+
+    from ml import promote as pm
+
+    path = tmp_path / "marley-eta.json"
+
+    def fails(error: BaseException):
+        def call() -> None:
+            raise error
+
+        return call
+
+    # The alias call failed but the registry took it (lost response): keep the new export, no error.
+    path.write_text(json.dumps({"version": "4"}), encoding="utf-8")
+    pm.promote({"version": "5"}, path, fails(TimeoutError("read timeout")), alias_moved=lambda: True)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "5"}
+
+    # Ctrl-C during the alias update still rolls back.
+    with pytest.raises(KeyboardInterrupt):
+        pm.promote({"version": "6"}, path, fails(KeyboardInterrupt()))
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "5"}
+
+    # Another run wrote a newer export meanwhile: a failed promotion leaves it alone.
+    def newer_then_fail() -> None:
+        path.write_text(json.dumps({"version": "8"}), encoding="utf-8")
+        raise ConnectionError("MLflow unreachable")
+
+    with pytest.raises(ConnectionError):
+        pm.promote({"version": "7"}, path, newer_then_fail)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "8"}
+
+    # The rollback itself fails: the alias error is what the caller sees.
+    real_write = pm._write
+    calls = []
+
+    def write_once(p, text):
+        calls.append(text)
+        if len(calls) > 1:
+            raise OSError("disk full")
+        real_write(p, text)
+
+    monkeypatch.setattr(pm, "_write", write_once)
+    with pytest.raises(ConnectionError) as raised:
+        pm.promote({"version": "9"}, path, fails(ConnectionError("MLflow unreachable")))
+    assert isinstance(raised.value.__cause__, OSError)
+    assert not list(tmp_path.glob("*.tmp"))
