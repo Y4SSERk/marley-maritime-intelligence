@@ -8,7 +8,7 @@ Yasser Khattach, Zineb El Ayachi, Omar Haddout. Supervisor: Ayoub Esswidi. 5 AID
 
 - Every vessel broadcasts its position several times a minute (AIS), plus an ETA typed by the crew
 - Declared ETAs are stale for days, blind to weather and port congestion
-- In our data, the mean error of the declared ETA is 53 days
+- In our data, the mean error of the declared ETA is 49 days
 - Ports, pilots and planners need an ETA that moves with the vessel
 - Question: how many minutes until a vessel under way reaches its port?
 
@@ -62,13 +62,15 @@ Yasser Khattach, Zineb El Ayachi, Omar Haddout. Supervisor: Ayoub Esswidi. 5 AID
 
 | Metric | Value |
 |---|---|
-| Model test MAE | 80.3 min |
-| Distance / speed baseline | 95.4 min (model 16 % better) |
-| Declared AIS ETA baseline | 75 787 min |
-| RMSE | 159.3 min |
-| MAE calm / moderate wind | 71.2 / 232.3 min |
+| Model test MAE | 62.0 min |
+| Distance / speed baseline | 77.7 min (model 20 % better) |
+| Declared AIS ETA baseline | 71 021 min |
+| RMSE | 120.4 min |
+| MAE within 10 nm of port | 60.5 min (was 72.6) |
+| MAE calm / moderate wind | 70.6 / 155.1 min |
 
-- 928 voyages, 12 764 training rows, 3 978 test rows; registered as champion in MLflow
+- 927 voyages, 11 796 training rows, 3 695 test rows; registered as champion (version 5) in MLflow
+- Trained on the final leg of each voyage: round trips and stops outside the port no longer pollute the labels
 
 ## MLOps: one DAG, tracked models, drift
 
@@ -82,7 +84,7 @@ Yasser Khattach, Zineb El Ayachi, Omar Haddout. Supervisor: Ayoub Esswidi. 5 AID
 - Live map: vessels, tracks, MARLEY ETA next to the AIS ETA, main factors; 1.5 s from receipt to screen
 - Superset: arrivals per day and port, busiest ports, traffic mix, cube charts
 - Grafana (30 s refresh): speed layer health, quality gates, model accuracy and drift
-- Assistant: answers from the database with a local LLM, says when data is missing
+- Assistant: rules first, a 0.8B local LLM only when needed (simpler than the planned LangGraph agent, report B.2); says when data is missing
 
 ## Governance, security and GDPR
 

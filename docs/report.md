@@ -19,12 +19,16 @@ Main results, measured on the running platform:
 
 | Result | Value |
 |---|---|
-| Model test MAE (time-based split, 3 978 test rows) | **80.3 min** (RMSE 159.3 min) |
-| Distance / speed baseline MAE on the same rows | 95.4 min: the model is **16 % better** |
-| Crew-reported AIS ETA baseline MAE | 75 787 min (about 53 days): declared ETAs are mostly stale or wrong |
+| Model test MAE (time-based split, 3 695 test rows) | **62.0 min** (RMSE 120.4 min) |
+| Distance / speed baseline MAE on the same rows | 77.7 min: the model is **20 % better** |
+| Crew-reported AIS ETA baseline MAE | 71 021 min (about 49 days): declared ETAs are mostly stale or wrong |
 | Live latency, AIS message received to browser | median **1.5 s** (budget 10 s) |
 | Vessels seen in one week of live AIS | 5 324; 962 port arrivals detected |
 | Quality gate runs | 132, all passed; failed batches are quarantined automatically |
+
+Where the delivered platform differs from the requirements specification, Appendix B.2 lists each change and
+why it was made. The main one: the assistant parses questions with rules and a sub-1B model instead of the
+LangGraph agent the specification planned.
 
 # 2. Business problem
 
@@ -36,7 +40,7 @@ estimated time of arrival (ETA) typed by the crew. Port operators, pilots, tug c
 this ETA to plan berths, pilots and cargo handling.
 
 The declared ETA has three weaknesses. It is typed by hand and often left stale for days (our data shows a mean
-error of 53 days on the vessels that broadcast one). It ignores weather, which slows vessels down in the open sea.
+error of 49 days on the vessels that broadcast one). It ignores weather, which slows vessels down in the open sea.
 And it ignores congestion at the destination. A late or early arrival costs berth time, pilot hours and fuel.
 
 ## 2.2 Decision supported and question asked
@@ -282,6 +286,14 @@ inside a port's area (below 1 knot, or moored) for at least 10 minutes, without 
 minutes before it. Each position of the vessel between its departure and that arrival becomes a training row whose
 label is the number of minutes until the arrival (sampled every 5 minutes, horizon at most 72 h).
 
+Only the final leg of each voyage is kept: rows start at the end of the last stop of 10 minutes or more outside
+the destination port area. Without this rule a ferry's round trip, or a vessel that waits at anchor or at another
+quay before heading in, produced labels that included those stops: the minutes remaining were no longer predictable
+from the position. An investigation of the 0-10 nm error found that such voyages caused all of it (port-to-port
+voyages had an MAE of 13.8 min there, round trips 74 min, voyages of unknown origin 86 min) and that the model was
+padding every prediction to hedge them. Waiting inside the destination port area stays in the label, because that
+is how an arrival is defined (first stop at a berth).
+
 ## 8.2 Feature engineering
 
 | Group | Features |
@@ -304,28 +316,28 @@ target on one scale across short and long voyages; the prediction is converted b
 - Two baselines the model must beat: distance / speed, and the crew-reported AIS ETA.
 - MAE and RMSE in minutes, overall, by distance band and by weather condition.
 - A version that beats every measurable baseline is registered as `@champion` in MLflow and exported to the stream
-  processor; MLflow also logs the Delta versions of the training tables (`eta_features` v14, `voyages` v10).
+  processor; MLflow also logs the Delta versions of the training tables (`eta_features` v15, `voyages` v10).
 
 ## 8.4 Results
 
-Champion model (run of 2026-12-10, 928 voyages, 12 764 training rows, 3 978 test rows):
+Champion model (run of 2026-12-19, MLflow version 5, 927 voyages, 11 796 training rows, 3 695 test rows):
 
 | Metric | Value |
 |---|---|
-| Test MAE | **80.3 min** |
-| Test RMSE | 159.3 min |
-| Distance / speed baseline MAE | 95.4 min |
-| AIS ETA baseline MAE | 75 787 min (rows where an AIS ETA exists: 86 %) |
-| Model MAE on the rows that have an AIS ETA | 84.8 min |
+| Test MAE | **62.0 min** |
+| Test RMSE | 120.4 min |
+| Distance / speed baseline MAE | 77.7 min |
+| AIS ETA baseline MAE | 71 021 min (rows where an AIS ETA exists: 86 %) |
+| Model MAE on the rows that have an AIS ETA | 64.6 min |
 
 | Breakdown | MAE (min) |
 |---|---|
-| Remaining distance 0-10 nm | 72.6 |
-| 10-50 nm | 88.3 |
-| 50-150 nm | 74.5 |
-| Calm weather | 71.2 |
-| Moderate wind | 232.3 (few test rows) |
-| Weather unknown | 78.2 |
+| Remaining distance 0-10 nm | 60.5 |
+| 10-50 nm | 65.1 |
+| 50-150 nm | 55.8 |
+| Calm weather | 70.6 |
+| Moderate wind | 155.1 (few test rows) |
+| Weather unknown | 57.5 |
 
 Training history in MLflow (experiment `marley-eta`):
 
@@ -334,18 +346,24 @@ Training history in MLflow (experiment `marley-eta`):
 | 1 | 2026-12-05 | | | 1.0 | (no parameters logged: pipeline smoke test) |
 | 2 | 2026-12-06 | 65 | 311 / 111 | 19.9 | 24.6 |
 | 3, 4 | 2026-12-06 | 262 | 1 947 / 978 | 72.3 | 82.8 |
-| 5 (champion) | 2026-12-10 | 928 | 12 764 / 3 978 | 80.3 | 95.4 |
+| 5 | 2026-12-10 | 928 | 12 764 / 3 978 | 80.3 | 95.4 |
+| 6 (champion) | 2026-12-19 | 927 | 11 796 / 3 695 | 62.0 | 77.7 (final leg only, see 8.1) |
 
-The model beat the distance / speed baseline at every size of data (by 19 %, 13 % and 16 %). The absolute MAE rose
+The model beat the distance / speed baseline at every size of data (by 19 %, 13 %, 16 % and 20 %). The absolute MAE rose
 as more voyages arrived because the baseline's error rose too: larger test sets contain longer and more varied
 voyages. Absolute numbers from small test sets are therefore not comparable, which is why the evaluation reports
 the error by distance band and refuses to compare a baseline that covers fewer than 50 test rows.
 
-The model beats the distance / speed baseline by 16 % and the declared ETA by three orders of magnitude: most
+Runs 5 and 6 use the same voyages (928 and 927) and the same test cut-off; run 6 only drops the rows before the final leg
+(section 8.1). Its test set is therefore smaller and cleaner, and the drop from 80.3 to 62.0 min is partly an
+easier test set: the baseline fell from 95.4 to 77.7 min on the same rows. The fair comparisons are the margin over
+the baseline, which grew from 16 % to 20 %, and the near-port error, which fell from 72.6 to 60.5 min (also measured on the cleaner rows).
+
+The model beats the distance / speed baseline by 20 % and the declared ETA by three orders of magnitude: most
 declared ETAs are stale (a past voyage) or placeholders. Errors are largest in moderate wind, which has few
 training rows after one week of data and is the main argument for loading the HAIS history. RMSE is about twice
-the MAE: a few long waits at anchor before entering port dominate the squared error; anchorage features help but
-do not see berth availability.
+the MAE: waits inside the destination port area before reaching a berth (median 43 min where they occur) dominate
+the remaining near-port error and the squared error; anchorage features help but do not see berth availability.
 
 ## 8.5 Monitoring and retraining
 
@@ -455,7 +473,7 @@ test), retention and measures for each activity. Measures:
 | One week of live history; HAIS export not yet obtained | Few voyages in strong wind; the model learns little about weather | Load HAIS (the Kafka Connect path is ready) and retrain |
 | Weather from coastal stations only | Conditions at sea are approximated | Add MET Norway forecast grids along the route |
 | Local Spark, single-node Kafka | No fault tolerance, no horizontal scaling | Same code on a Spark cluster and a three-broker Kafka |
-| Waiting at anchor not modelled | Long tail of errors (RMSE twice the MAE) | Berth schedules or port call data as a feature |
+| Waiting in the port area before berthing not modelled | Remaining near-port error, long tail (RMSE twice the MAE) | Berth schedules or port call data as a feature |
 | Speed layer provisional until the daily batch | Accuracy known with one day of delay | Hourly micro-batches of the Gold reconciliation |
 | Declared destinations are free text | Unmatched destinations get no prediction | Learn the destination from the track |
 | Leisure MMSI in Bronze, Silver and live tables | Indirect personal data kept up to 365 days | Pseudonymise MMSI of leisure craft at ingestion |
@@ -482,6 +500,8 @@ docker compose --profile bi up -d                        # Superset, Grafana
 
 # Appendix B. Compliance with the specification
 
+## B.1 Course requirements
+
 | Requirement (cahier des charges) | Where MARLEY meets it |
 |---|---|
 | Streaming ingestion with Kafka Connect, Debezium or NiFi | Kafka Connect SpoolDir source (HAIS files to `hais.raw`) and JDBC sinks; live AIS stream into Kafka |
@@ -500,6 +520,20 @@ docker compose --profile bi up -d                        # Superset, Grafana
 | Architecture diagram and justification with limits | Figure 1, section 4.5 |
 | Repository with README, docker-compose, data or generator | README, `docker-compose.yml`, `pipelines/tools/generate_hais.py` |
 | Runs locally with Docker Compose | Four profiles within a 16 GB budget (section 4.4) |
+
+## B.2 Changes from the requirements specification
+
+The requirements specification (MARLEY Requirements Specification, 2026) was written before Sprint 1. Every
+acceptance criterion of its section 15 is met; the design changed in the following places.
+
+| Specification | Delivered | Why |
+|---|---|---|
+| One LangGraph agent with four tools and a small local LLM of 3-4B parameters (sections 4, 6, 10) | An assistant that parses each question with rules (keywords, MMSIs, the port list) and calls a 0.8B model (`qwen3.5:0.8b`) through Ollama only when the rules cannot tell; the model fills a small JSON schema (intent and names), then one call to the MARLEY API and a fixed template produce the answer. No LangGraph. | The questions are about structured data and fit six intents, so a tool-calling loop adds an LLM round trip per step for no gain, and needs a model large enough to call tools reliably. With rules first, most questions are answered without the LLM; when it is used it writes about 30 tokens, which a 0.5 GB model does on the 16 GB budget next to the batch profile. The model never writes a number: every value comes from the API and is cited, so it cannot invent data. |
+| Agent tools: vessel status, ETA and factors, arrivals for a port, weather on route | The same four, as intents over the API, plus weather at a port and help | Same coverage; intents replace tools because the LLM does not call them |
+| Kafka Connect as JDBC sink only (section 4) | JDBC sinks, plus a SpoolDir source that streams HAIS files into `hais.raw` | The course asks for a streaming source through the ingestion tool; Kafka offsets give the HAIS files the same replay as live AIS, and each line lands once in Bronze |
+| HAIS export from Kystverket as the source of history and labels (section 5) | The HAIS path is built and tested, but the real export was not obtained during the project; `generate_hais.py` writes realistic files to exercise it, and the model results come from the live AIS collected since 6 December | The export was not available during the project; loading it needs no code change, only dropping the files in `data/landing/hais/` (section 12) |
+| Voyage features include elapsed time and average speed so far (section 9) | Average speed and closing speed over the last hour; no elapsed time | Live, a vessel is often first seen mid-voyage, so its departure time is unknown: the feature would differ between training and serving |
+| Weather on the remaining route (section 9) | Observations at the nearest Frost station, within 30 nm and 90 min of the position | Frost serves station observations, not conditions along a route; route forecasts are future work (section 12) |
 
 # Appendix C. Glossary
 
