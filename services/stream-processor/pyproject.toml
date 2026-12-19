@@ -1,0 +1,9 @@
+[project]
+name = "marley-stream-processor"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+# ml/ and pipelines/transform/rules.py are copied into the image next to src/ (services/Dockerfile).
+pythonpath = ["src", "../..", "../../pipelines"]
+testpaths = ["tests"]

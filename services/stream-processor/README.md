@@ -1,6 +1,28 @@
-# Stream processor (Quix Streams) — TODO
+# Stream processor (Quix Streams, FR-06)
 
-Scores live positions with the registered MLflow model and publishes ETA predictions.
+Scores live positions with the champion ETA model and publishes ETA predictions with their main factors (FR-11).
+Compose service `stream-processor` (profile `core`, 256 MB), image `marley/app`, `python -m stream_processor`.
+
+```
+ais.positions -> Scorer (features: ml/features.py, model: ml/model.py) -> eta.predictions -> Kafka Connect
+             -> serving.eta_predictions (latest per vessel) + serving.eta_predictions_history (drift, FR-10)
+```
+
+- **Model:** `data/models/marley-eta.json`, exported by `ml/train.py` when a version becomes `champion` in MLflow,
+  mounted read-only at `/models`. Checked every minute and reloaded when it changes: retraining goes live without a
+  restart, and live scoring needs neither MLflow nor Spark (the `batch` profile can stay down). Without the file
+  the processor consumes positions and skips them.
+- **Who is scored:** a vessel under way (SOG >= 0.5 kn, not anchored or moored), whose AIS destination matches a
+  port in `ref.ports` (same rule as Silver, `rules.match_destination`), and which is not yet inside that port.
+  One prediction per vessel per `ETA_PREDICTION_INTERVAL_S` (180 s), or sooner when its destination changes.
+- **Context** (PostgreSQL, cached in memory): static data every 30 s (incremental), ports, latest Frost weather
+  (under 3 h old) and arrivals per port every 10 min. A database outage keeps the last good cache.
+- **State:** the rolling last hour per vessel (average and closing speed) is kept in memory; no Quix state store
+  or changelog topic. **Restart:** offsets are committed by the consumer group `marley-eta-scorer`, so scoring
+  resumes where it stopped (at-least-once; a replayed prediction is an idempotent upsert).
+- `minutes_remaining` counts from `predicted_at` (now), not from the position time.
+
+Tests: `python -m pytest` in this folder (no Kafka or PostgreSQL needed).
 
 ## Topic contract
 
@@ -39,4 +61,5 @@ Scores live positions with the registered MLflow model and publishes ETA predict
 
 `factors` is a JSON **string**. PostgreSQL stores it as `jsonb` because the JDBC URL sets `stringtype=unspecified`.
 
-Remember to uncomment the `stream-processor` service in `docker-compose.yml`.
+`factors` holds the 5 largest contributions in minutes, keyed by readable feature names, e.g.
+`{"remaining distance": 182.4, "closing speed (1 h)": -21.0, "wind speed": 6.3}`.

@@ -1,0 +1,24 @@
+# Build context is the repository root (docker-compose.yml); this file applies to services/Dockerfile only.
+# Only requirements, source code and the web app sources go in. The airflow image keeps the root .dockerignore.
+*
+!services/api/requirements.txt
+!services/api/app/
+!services/ais-producer/requirements.txt
+!services/ais-producer/src/
+!services/stream-processor/requirements.txt
+!services/stream-processor/src/
+!services/agent/requirements.txt
+!services/agent/marley_agent/
+!ml/__init__.py
+!ml/features.py
+!ml/model.py
+!pipelines/transform/rules.py
+!pipelines/transform/marine.py
+!services/web/package.json
+!services/web/package-lock.json
+!services/web/index.html
+!services/web/tsconfig.json
+!services/web/vite.config.ts
+!services/web/src/
+**/__pycache__/
+**/*.py[cod]

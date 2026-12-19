@@ -17,8 +17,12 @@ topic() {
     --entity-type topics --entity-name "$name" --add-config "$configs"
 }
 
-# Every NMEA line received from Open Waters, with source and licence. Read daily into Bronze: keep 3 days.
-topic ais.raw         "retention.ms=$((3 * DAY)),segment.ms=$((6 * HOUR))"
+# Every NMEA line received from Open Waters, with source and licence. Read daily into Bronze; 7 days
+# covers a week without the batch profile, so no training data is lost (about 25 MB a day).
+topic ais.raw         "retention.ms=$((7 * DAY)),segment.ms=$((6 * HOUR))"
+# HAIS export lines streamed by Kafka Connect (SpoolDir source, one record per line, file name and line
+# number in the headers). Read daily into bronze.hais, like ais.raw.
+topic hais.raw        "retention.ms=$((7 * DAY)),segment.ms=$((6 * HOUR))"
 # Decoded, down-sampled positions keyed by MMSI (Connect envelope JSON).
 topic ais.positions   "retention.ms=$DAY,segment.ms=$((6 * HOUR))"
 # Static/voyage data keyed by MMSI; compacted = latest value per vessel.

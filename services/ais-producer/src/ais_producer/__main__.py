@@ -125,7 +125,10 @@ def log_stream_rates(streams: StreamSet, counts: Counter[str], elapsed_s: float)
             log.warning(
                 "[%s] %.1f events/s, at %.0f%% of the %.0f/s cap: events above the cap are thinned, "
                 "so data is probably being lost. Shrink or split this stream's area.",
-                name, rate, 100 * rate / limit, limit,
+                name,
+                rate,
+                100 * rate / limit,
+                limit,
             )
         else:
             log.info("[%s] %.1f events/s (%.0f%% of the %.0f/s cap)", name, rate, 100 * rate / limit, limit)

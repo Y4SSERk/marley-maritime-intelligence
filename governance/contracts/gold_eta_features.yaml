@@ -1,0 +1,128 @@
+# Data contract (see governance/README.md). Schema of PostgreSQL tables is checked against infra/postgres/init by governance/tests/test_contracts.py.
+table: gold.eta_features
+owner: ml
+source: derived
+location: s3a://lakehouse/gold/eta_features
+refresh: on each training run (marley_pipeline DAG, ml -> python -m ml.train; full rebuild, old versions in Delta time travel)
+licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0); weather NLOD 2.0 and CC BY 4.0 (MET
+  Norway)
+contains_personal_data: false
+gdpr_note: Leisure craft (ship types 36, 37) excluded unless GOLD_EXCLUDE_LEISURE=false.
+retention: rebuilt per training run; the Delta version used is logged in MLflow (eta_features_delta_version)
+lineage:
+  upstream:
+  - silver.voyages
+  - silver.ais_positions
+  - silver.vessel_static
+  - silver.weather_observations
+  - silver.weather_stations
+  - silver.ais_eta_reports
+  - ref.ports
+  downstream:
+  - MLflow model marley-eta
+  - stream-processor (same features live, ml/features.py)
+schema:
+- name: voyage_id
+  type: string
+  nullable: false
+  description: From silver.voyages
+- name: mmsi
+  type: bigint
+  nullable: false
+  description: Vessel MMSI
+- name: port_id
+  type: string
+  nullable: false
+  description: Destination (actual arrival port), UN/LOCODE
+- name: ts
+  type: timestamp
+  nullable: false
+  description: Position time (one row per vessel per 5 min)
+- name: arrived_at
+  type: timestamp
+  nullable: false
+  description: Actual arrival; drives the time-based train/test split
+- name: minutes_remaining
+  type: double
+  nullable: false
+  description: 'Label: arrived_at - ts in minutes (0-4320)'
+- name: remaining_nm
+  type: double
+  description: Great-circle distance to the port centre, nm
+- name: dist_speed_min
+  type: double
+  description: remaining_nm / sog x 60 (baseline 1, also a feature)
+- name: sog
+  type: double
+  description: Speed over ground, knots
+- name: avg_sog_1h
+  type: double
+  description: Mean SOG over the last hour of the voyage
+- name: closing_speed_1h
+  type: double
+  description: Knots closed on the port over the last hour (null under 10 min of track)
+- name: course_dev
+  type: double
+  description: '|COG - bearing to port|, 0-180 degrees'
+- name: fairway_nm
+  type: double
+  description: Distance to the nearest Kystinfo fairway, nm (capped at 10)
+- name: port_anchorages
+  type: double
+  description: Kystinfo anchorage areas within 10 nm of the destination port
+- name: vessel_type
+  type: double
+  description: Code of the vessel group (ml/features.py VESSEL_TYPES)
+- name: length
+  type: double
+  description: Metres
+- name: draught
+  type: double
+  description: Metres
+- name: wind_speed
+  type: double
+  description: m/s, nearest Frost station within 30 nm, same hour
+- name: wind_from_direction
+  type: double
+  description: Degrees, same station and hour
+- name: wind_gust
+  type: double
+  description: Max gust PT1H, m/s
+- name: wave_height
+  type: double
+  description: Significant wave height, m (when the station reports it)
+- name: visibility
+  type: double
+  description: Horizontal visibility, m (when reported)
+- name: vessels_to_port
+  type: double
+  description: Other voyages in progress to the same port that hour
+- name: port_arrivals_7d
+  type: double
+  description: Arrivals at the port in the 7 days before
+- name: hour
+  type: double
+  description: Hour of day, UTC
+- name: day_of_week
+  type: double
+  description: 0 = Monday
+- name: month
+  type: double
+  description: 1-12
+- name: ais_eta_min
+  type: double
+  description: 'Baseline 2: latest crew AIS ETA since departure - ts, minutes'
+- name: weather_condition
+  type: string
+  nullable: false
+  description: calm | moderate | strong | gale | unknown (evaluation breakdown)
+quality_gates:
+- keys and label not null
+- (voyage_id, ts) unique
+- minutes_remaining 0-72 h
+- remaining_nm 0-3000
+- sog 0-60 kn
+- course_dev 0-180
+- hour 0-23
+- weather_condition in its set
+- 'coverage (warning): wind >= 50 %, AIS ETA >= 20 %'

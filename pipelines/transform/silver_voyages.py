@@ -1,9 +1,10 @@
 """silver.ais_positions + port areas -> silver.voyages (one row per detected arrival).
 
 Arrival detection (thresholds in rules.py):
-  * A position is *in port P* when it lies inside P's circle (ref port centre + radius_nm),
-    and *stopped* when, in addition, it is slower than STOP_SPEED_KN (or reports no speed and
-    is moored, nav status 5).
+  * A position is *in port P* when it lies inside P's main circle (ref port centre + radius_nm) or
+    within FACILITY_RADIUS_NM of one of P's ISPS facilities (Kystinfo), and *stopped* when, in
+    addition, it is slower than STOP_SPEED_KN (or reports no speed and is moored, nav status 5).
+    A stop inside an anchorage area (Kystinfo) is waiting, not arriving: it never counts as stopped.
   * Consecutive positions in the same port form a *port visit*. A visit counts when the vessel
     stayed stopped in it for at least MIN_STOP_MIN minutes: this filters pilot pick-ups, slow
     passes through a harbour and single moored reports.
@@ -41,11 +42,12 @@ from ingestion.common.spark import get_spark, get_watermark, overwrite, read_del
 from quality import suites
 from quality.gates import GateFailed, enforce, exit_on_gate_failure
 
-from . import rules
+from . import marine, rules
 
 log = logging.getLogger("silver_voyages")
 
 EARTH_RADIUS_NM = 3440.065
+ZONE_CELL_DEG = 0.1  # grid cell of the position-to-port join
 
 
 def haversine_nm(lat1: Column, lon1: Column, lat2: Column, lon2: Column) -> Column:
@@ -58,22 +60,58 @@ def seconds(column: Column) -> Column:
     return column.cast("double")
 
 
+def port_zones(ports: DataFrame, facilities: DataFrame | None) -> DataFrame:
+    """Circles that make up each port's area: the main circle, plus one around each ISPS facility."""
+    zones = ports.select("port_id", "lat", "lon", "radius_nm")
+    if facilities is None:
+        return zones
+    known = ports.select("port_id")
+    quays = facilities.join(known, "port_id").select(
+        "port_id", "lat", "lon", F.lit(rules.FACILITY_RADIUS_NM).alias("radius_nm")
+    )
+    return zones.unionByName(quays)
+
+
+def mark_anchored(tracked: DataFrame, anchorages: marine.Anchorages | None) -> DataFrame:
+    """anchored: a slow position inside a port area and inside an anchorage polygon (waiting, not berthed)."""
+    if anchorages is None or not len(anchorages):
+        return tracked.withColumn("anchored", F.lit(False))
+
+    @F.udf("boolean")
+    def inside(lat: float, lon: float) -> bool:
+        return anchorages.contains(lat, lon)
+
+    candidate = F.col("port_id").isNotNull() & (F.coalesce(F.col("sog"), F.lit(0.0)) < rules.STOP_SPEED_KN)
+    return tracked.withColumn("anchored", F.when(candidate, inside("lat", "lon")).otherwise(F.lit(False)))
+
+
 def assign_ports(positions: DataFrame, ports: DataFrame) -> DataFrame:
-    """Each position with the port whose circle contains it (nearest if several), else null."""
+    """Each position with the port whose zone contains it (nearest zone centre if several), else null.
+    ``ports`` holds zones (port_id, lat, lon, radius_nm): see port_zones."""
+    # Equi-join on grid cells: each zone is listed under every cell its bounding box touches, so a
+    # position meets only the few zones of its own cell instead of all of them.
+    d_lat = F.col("radius_nm") / 60  # 1 nm = 1 arc minute of latitude
+    d_lon = F.col("radius_nm") / (60 * F.cos(F.radians("lat")))
+    cell = lambda value, size: F.floor(value / size).cast("int")  # noqa: E731
     circles = F.broadcast(
         ports.select(
             "port_id",
             F.col("lat").alias("p_lat"),
             F.col("lon").alias("p_lon"),
             "radius_nm",
-            (F.col("radius_nm") / 60).alias("d_lat"),  # 1 nm = 1 arc minute of latitude
-            (F.col("radius_nm") / (60 * F.cos(F.radians("lat")))).alias("d_lon"),
+            F.explode(
+                F.sequence(cell(F.col("lat") - d_lat, ZONE_CELL_DEG), cell(F.col("lat") + d_lat, ZONE_CELL_DEG))
+            ).alias("cy"),
+            cell(F.col("lon") - d_lon, ZONE_CELL_DEG).alias("_x0"),
+            cell(F.col("lon") + d_lon, ZONE_CELL_DEG).alias("_x1"),
         )
+        .withColumn("cx", F.explode(F.sequence("_x0", "_x1")))
+        .drop("_x0", "_x1")
     )
-    near = (F.abs(F.col("lat") - F.col("p_lat")) <= F.col("d_lat")) & (
-        F.abs(F.col("lon") - F.col("p_lon")) <= F.col("d_lon")
+    located = positions.withColumn("cy", cell(F.col("lat"), ZONE_CELL_DEG)).withColumn(
+        "cx", cell(F.col("lon"), ZONE_CELL_DEG)
     )
-    joined = positions.join(circles, near, "left").withColumn(
+    joined = located.join(circles, ["cy", "cx"], "left").withColumn(
         "dist_nm", haversine_nm(F.col("lat"), F.col("lon"), F.col("p_lat"), F.col("p_lon"))
     )
     inside = F.col("dist_nm") <= F.col("radius_nm")
@@ -82,8 +120,10 @@ def assign_ports(positions: DataFrame, ports: DataFrame) -> DataFrame:
     )
     # Keep one row per position: the nearest containing port first.
     best = Window.partitionBy("mmsi", "ts").orderBy(F.col("dist_nm").asc_nulls_last())
-    return joined.withColumn("_rn", F.row_number().over(best)).where(F.col("_rn") == 1).select(
-        *positions.columns, "port_id"
+    return (
+        joined.withColumn("_rn", F.row_number().over(best))
+        .where(F.col("_rn") == 1)
+        .select(*positions.columns, "port_id")
     )
 
 
@@ -116,6 +156,7 @@ def port_visits(tracked: DataFrame) -> DataFrame:
         .withColumn(
             "stopped",
             F.col("port_id").isNotNull()
+            & ~F.coalesce(F.col("anchored"), F.lit(False))
             & (
                 (F.col("sog") < rules.STOP_SPEED_KN)
                 # no speed reported: trust a moored status (a stale one on a moving vessel is ignored)
@@ -184,6 +225,11 @@ def voyages(visits: DataFrame) -> DataFrame:
     )
 
 
+def load_anchorages(spark: SparkSession, settings: Settings) -> marine.Anchorages | None:
+    table = read_delta(spark, settings.bronze("kystinfo_anchorages"))
+    return None if table is None else marine.Anchorages(r["geom"] for r in table.select("geom").collect())
+
+
 def changed_from(spark: SparkSession, settings: Settings, positions: DataFrame) -> tuple[date | None, object]:
     """Earliest day with positions loaded since the last run, and the new watermark."""
     watermark = get_watermark(spark, settings, "voyages")
@@ -195,8 +241,10 @@ def changed_from(spark: SparkSession, settings: Settings, positions: DataFrame) 
 def run(spark: SparkSession, settings: Settings, full: bool) -> None:
     positions = read_delta(spark, settings.silver("ais_positions"))
     ports = read_delta(spark, settings.bronze("kystinfo_ports"))
+    facilities = read_delta(spark, settings.bronze("kystinfo_port_facilities"))
+    anchorages = load_anchorages(spark, settings)
     if positions is None or ports is None:
-        log.info("Need silver.ais_positions and bronze.kystinfo_ports (run the reference_kystinfo DAG)")
+        log.info("Need silver.ais_positions and bronze.kystinfo_ports (run the marley_pipeline DAG)")
         return
 
     since, mark = changed_from(spark, settings, positions)
@@ -208,7 +256,10 @@ def run(spark: SparkSession, settings: Settings, full: bool) -> None:
         positions = positions.where(F.col("ts_date") >= start)
         log.info("Rebuilding arrivals from %s (reading positions from %s)", since, start)
 
-    tracked = assign_ports(positions.select("mmsi", "ts", "lat", "lon", "sog", "nav_status", "source"), ports)
+    tracked = assign_ports(
+        positions.select("mmsi", "ts", "lat", "lon", "sog", "nav_status", "source"), port_zones(ports, facilities)
+    )
+    tracked = mark_anchored(tracked, anchorages)
     result = voyages(port_visits(tracked))
     if not full:
         result = result.where(F.col("arrived_date") >= since.isoformat())
@@ -220,8 +271,12 @@ def run(spark: SparkSession, settings: Settings, full: bool) -> None:
         if full or read_delta(spark, target) is None:
             overwrite(result, target)
         else:
-            (result.write.format("delta").mode("overwrite")
-             .option("replaceWhere", f"arrived_date >= '{since.isoformat()}'").save(target))  # fmt: skip
+            (
+                result.write.format("delta")
+                .mode("overwrite")
+                .option("replaceWhere", f"arrived_date >= '{since.isoformat()}'")
+                .save(target)
+            )
     except GateFailed:
         if mark is not None:
             set_watermark(spark, settings, "voyages", mark)

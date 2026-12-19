@@ -27,16 +27,30 @@ jobs:
           cache-dependency-path: |
             services/api/requirements*.txt
             services/ais-producer/requirements.txt
+            services/stream-processor/requirements.txt
+            services/agent/requirements.txt
+      # Same requirement files as the marley/app image, installed together, so a version conflict fails here.
+      - name: Lint
+        run: pipx run ruff==0.17.6 check .
       - name: Install
         run: |
-          pip install -r services/api/requirements-dev.txt -r services/ais-producer/requirements.txt
+          pip install -r services/api/requirements-dev.txt -r services/ais-producer/requirements.txt             -r services/stream-processor/requirements.txt -r services/agent/requirements.txt
           pip install "pyproj>=3.7,<4" PyYAML
+          pip check
       - name: API
         working-directory: services/api
         run: python -m pytest -q
       - name: AIS producer
         working-directory: services/ais-producer
         run: python -m pytest -q
+      - name: Stream processor (live scoring)
+        working-directory: services/stream-processor
+        run: python -m pytest -q
+      - name: Assistant (rules and templates, no LLM)
+        working-directory: services/agent
+        run: python -m pytest -q
+      - name: ETA model (features, exported trees, evaluation)
+        run: python -m pytest -q ml/tests
       - name: Pipelines (rules, drift, Kystinfo; Spark tests skip)
         working-directory: pipelines
         run: python -m pytest -q tests

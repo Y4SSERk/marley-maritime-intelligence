@@ -11,6 +11,8 @@ from psycopg_pool import AsyncConnectionPool
 from .config import Settings
 
 Row = dict[str, Any]
+# Longest a request waits for a connection. Fails fast (503) when PostgreSQL is down instead of psycopg's 30 s.
+POOL_TIMEOUT_S = 5.0
 
 
 def create_pool(settings: Settings) -> AsyncConnectionPool:
@@ -19,6 +21,7 @@ def create_pool(settings: Settings) -> AsyncConnectionPool:
         min_size=1,
         max_size=10,
         open=False,
+        timeout=POOL_TIMEOUT_S,
         kwargs={"row_factory": dict_row, "autocommit": True},
     )
 

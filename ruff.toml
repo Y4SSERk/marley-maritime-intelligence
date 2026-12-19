@@ -1,0 +1,18 @@
+# One lint and format setup for every Python package in the repository (CI runs `ruff check .`).
+line-length = 120
+target-version = "py311"
+extend-exclude = ["services/web"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "DTZ", "SIM", "RUF"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # ° – × and other typographic characters in messages are intended
+  "E501",                        # long SQL and data literals read better on one line
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["B011"]
+
+[lint.isort]
+known-first-party = ["ais_producer", "app", "ingestion", "marley_agent", "ml", "monitoring", "quality",
+                     "stream_processor", "transform"]

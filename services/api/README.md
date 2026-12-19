@@ -9,8 +9,9 @@ and serves the React build at `/`. Interactive docs: http://localhost:8000/docs.
 | `GET /vessels/{mmsi}` · `/track` · `/eta` · `/weather` | Status, track, ETA prediction and factors, weather on route (agent tools) |
 | `GET /ports` · `/ports/{port}/arrivals` | Reference ports; expected and recent arrivals (UN/LOCODE or name) |
 | `GET /weather/latest` | Latest Frost observations near a point |
+| `GET /traffic/density` | Distinct vessels per ~2 km cell over the last hours (map heatmap; cached 5 min) |
 | `WS /ws/live` | Live map feed: `snapshot`, then `update` messages with `vessels` and `removed` |
-| `POST /agent/chat` | Agent (501 until the LangGraph agent is plugged in, see services/agent) |
+| `POST /agent/chat` | Assistant: question to query to answer, with sources (see services/agent) |
 | `GET /health` | Database check, used by Docker |
 
 ## Live feed

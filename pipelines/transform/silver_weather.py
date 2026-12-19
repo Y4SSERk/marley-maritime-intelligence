@@ -12,7 +12,7 @@ Usage:
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -119,9 +119,12 @@ def observations(responses: DataFrame, station_meta: DataFrame, loaded_at: datet
     )
     main_series = F.row_number().over(
         Window.partitionBy("station_id", "element", "observed_at").orderBy(
-            (F.col("_offset") != "PT0H").cast("int"), F.length("time_resolution"), "time_resolution", "_quality",
+            (F.col("_offset") != "PT0H").cast("int"),
+            F.length("time_resolution"),
+            "time_resolution",
+            "_quality",
             "_series",
-        )  # fmt: skip
+        )
     )
     return (
         rows.withColumn("_rn", main_series)
@@ -153,11 +156,17 @@ def run(spark: SparkSession, settings: Settings) -> None:
 
     try:
         enforce(spark, settings, responses, "bronze.frost_observations", suites.bronze_frost_observations())
-        loaded_at = datetime.utcnow()
+        loaded_at = datetime.now(UTC).replace(tzinfo=None)  # naive UTC, like Spark timestamps
         batch = observations(responses, station_meta, loaded_at).persist()
         enforce(spark, settings, batch, "silver.weather_observations", suites.silver_weather())
-        merge_new(spark, batch, settings.silver("weather_observations"), ["station_id", "element", "observed_at"],
-                  partition_by="obs_date", update_if="NOT (s.value <=> t.value)")  # fmt: skip
+        merge_new(
+            spark,
+            batch,
+            settings.silver("weather_observations"),
+            ["station_id", "element", "observed_at"],
+            partition_by="obs_date",
+            update_if="NOT (s.value <=> t.value)",
+        )
     except GateFailed:
         set_watermark(spark, settings, "frost_observations", mark)
         raise

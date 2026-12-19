@@ -7,7 +7,7 @@ CREATE SCHEMA IF NOT EXISTS ref;
 
 -- ---------------------------------------------------------------- speed layer (Kafka Connect)
 
--- Position history, used for vessel tracks. Topic: ais.positions. Pruned daily by Airflow.
+-- Position history, used for vessel tracks. Topic: ais.positions. The API keeps 3 days (app/housekeeping.py).
 CREATE TABLE IF NOT EXISTS serving.ais_positions (
     mmsi        bigint           NOT NULL,
     ts          timestamptz      NOT NULL,  -- receiver timestamp (tag block c:)

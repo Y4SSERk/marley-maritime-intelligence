@@ -1,0 +1,16 @@
+{
+  "connector.class": "com.github.jcustenborder.kafka.connect.spooldir.SpoolDirLineDelimitedSourceConnector",
+  "tasks.max": "1",
+  "topic": "hais.raw",
+  "input.path": "/data/landing/hais",
+  "input.file.pattern": "^[^._].*$",
+  "finished.path": "/data/landing/hais_done",
+  "error.path": "/data/landing/hais_error",
+  "cleanup.policy": "MOVE",
+  "halt.on.error": "false",
+  "file.minimum.age.ms": "10000",
+  "file.charset": "${env:HAIS_ENCODING}",
+  "batch.size": "5000",
+  "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+  "value.converter": "org.apache.kafka.connect.storage.StringConverter"
+}

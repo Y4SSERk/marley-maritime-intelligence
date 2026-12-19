@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 
 import httpx
 import pytest
@@ -111,14 +111,14 @@ def test_vessel_detail_and_track(client: httpx.Client, live_session: dict) -> No
 def test_ports_reference_loaded(client: httpx.Client) -> None:
     ports = client.get("/ports").json()
     if not ports:
-        pytest.skip("ref.ports is empty: trigger the reference_kystinfo DAG once")
+        pytest.skip("ref.ports is empty: run the marley_pipeline DAG once")
     arrivals = client.get(f"/ports/{ports[0]['port_id']}/arrivals")
     assert arrivals.status_code == 200 and {"expected", "recent"} <= arrivals.json().keys()
 
 
 def test_agent_endpoint_answers(client: httpx.Client) -> None:
     response = client.post("/agent/chat", json={"message": "Which vessels are expected in Bergen?"}, timeout=120)
-    assert response.status_code in (200, 501)  # 501 until the LangGraph agent is plugged in
+    assert response.status_code in (200, 501)  # 501 when the assistant is not installed
     if response.status_code == 200:
         assert response.json()["answer"]
 

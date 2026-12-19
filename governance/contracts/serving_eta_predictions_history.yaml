@@ -6,12 +6,12 @@ location: postgresql://postgres/marley serving.eta_predictions_history
 refresh: streaming (Kafka Connect insert from topic eta.predictions)
 licence: MARLEY model output
 contains_personal_data: false
-retention: 365 days
+retention: 14 days (pruned hourly by the API, services/api/app/housekeeping.py; drift uses the last 7 days)
 lineage:
   upstream:
   - kafka:eta.predictions
   downstream:
-  - serving.model_metrics (drift, FR-10)
+  - gold.eta_reconciliation (Lambda reconciliation with actual arrivals)
   - Grafana
 schema:
 - name: mmsi

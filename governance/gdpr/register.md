@@ -2,7 +2,7 @@
 
 **Controller:** the MARLEY project team (PFA 5 AIDS, 2026): Yasser Khattach, Zineb El Ayachi, Omar Haddout.
 Supervisor: Ayoub Esswidi. **Contact for data questions:** the governance lead (Omar Haddout).
-Last review: 2026-12-03. Review this register when a source, table or retention rule changes.
+Last review: 2026-12-19. Review this register when a source, table or retention rule changes.
 
 ## What personal data MARLEY touches
 
@@ -16,12 +16,12 @@ AIS broadcast is public by law (SOLAS chapter V). Kystverket's open data already
 
 | # | Activity | Purpose | Data | Legal basis | Retention | Enforced by |
 |---|---|---|---|---|---|---|
-| 1 | Live AIS ingestion | Live map and live ETA (FR-01, FR-06, FR-07) | MMSI, position, speed, course, static and voyage data of vessels in Norwegian waters | Legitimate interest (art. 6(1)(f)) in research on public, openly licensed broadcast data | Kafka `ais.raw` 3 days, `ais.positions` 1 day, `ais.static` compacted; `serving.ais_positions` 3 days; `serving.vessel_latest` and `vessel_static` one row per vessel | Kafka `retention.ms` (infra/kafka/create-topics.sh); `prune_serving_positions` task (bronze_ingestion DAG) |
-| 2 | Historical AIS and voyage reconstruction | Training labels and arrival statistics (FR-02, FR-03) | Same as 1, from Kystverket HAIS files | Legitimate interest (art. 6(1)(f)) | Bronze and Silver 365 days | **Manual**: delete old partitions (`ingest_date`, `ts_date`) and run Delta `VACUUM`. No automated purge yet |
+| 1 | Live AIS ingestion | Live map and live ETA (FR-01, FR-06, FR-07) | MMSI, position, speed, course, static and voyage data of vessels in Norwegian waters | Legitimate interest (art. 6(1)(f)) in research on public, openly licensed broadcast data | Kafka `ais.raw` 7 days, `ais.positions` 1 day, `ais.static` compacted; `serving.ais_positions` 3 days; `serving.vessel_latest` and `vessel_static` one row per vessel | Kafka `retention.ms` (infra/kafka/create-topics.sh); API housekeeping (services/api/app/housekeeping.py) |
+| 2 | Historical AIS and voyage reconstruction | Training labels and arrival statistics (FR-02, FR-03) | Same as 1, from Kystverket HAIS files (streamed by Kafka Connect through `hais.raw`, 7 days) | Legitimate interest (art. 6(1)(f)) | Bronze, Silver and quarantine 365 days; files physically removed by `VACUUM` 30 days later | **Automated**: weekly purge in `transform.maintenance` (`marley_pipeline` DAG, Sundays), then Delta `VACUUM` |
 | 3 | Gold aggregates and dashboards | Port arrival analytics (FR-08) | Arrivals per vessel; leisure craft removed | Legitimate interest (art. 6(1)(f)) | Rebuilt daily; Delta history for audit | `GOLD_EXCLUDE_LEISURE=true` (default) in the gold job |
-| 4 | ETA model and predictions | Arrival time prediction and monitoring (FR-05, FR-06, FR-10) | Features derived from 1-3; predictions per MMSI | Legitimate interest (art. 6(1)(f)) | `eta_predictions` one row per vessel; history 365 days; MLflow runs for the project | Manual |
+| 4 | ETA model and predictions | Arrival time prediction and monitoring (FR-05, FR-06, FR-10) | Features derived from 1-3; predictions per MMSI | Legitimate interest (art. 6(1)(f)) | `eta_predictions` one row per vessel; history 14 days; `gold.eta_reconciliation` the last 14 days, leisure craft removed; MLflow runs for the project | API housekeeping (history); Gold rebuild (reconciliation) |
 | 5 | AI agent | Answer questions on vessels, ports, ETAs (FR-09) | Questions typed by users; answers built from tables 1-4 | Legitimate interest; users are project members | Not stored by the API (no chat log table) | Design: the agent runs on a local LLM (Ollama), nothing leaves the laptop |
-| 6 | Weather | Weather features (FR-04) | Station observations, no personal data | Not applicable | 365 days | Manual |
+| 6 | Weather | Weather features (FR-04) | Station observations, no personal data | Not applicable | 365 days | Weekly purge in `transform.maintenance` |
 
 **Balancing test (legitimate interest).** The data is broadcast publicly for safety at sea and published by
 Kystverket under NLOD 2.0. MARLEY uses it for research on arrival times, keeps it on one laptop, shares no

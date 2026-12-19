@@ -7,6 +7,10 @@ import { liveUrl, type LiveMessage, type VesselSummary } from "./api";
 export type LiveStatus = "connecting" | "live" | "reconnecting";
 
 const MAX_RETRY_MS = 15_000;
+// A socket can stay "open" with nothing behind it (e.g. the dev proxy lost the API while it restarted):
+// without a snapshot soon after connecting, or with no message for a long time, drop it and reconnect.
+const FIRST_MESSAGE_TIMEOUT_MS = 10_000;
+const SILENCE_TIMEOUT_MS = 90_000;
 
 export class LiveVessels {
   readonly vessels = new Map<number, VesselSummary>();
@@ -15,21 +19,41 @@ export class LiveVessels {
   /** Vessels changed by the last message; null after a snapshot (everything changed). */
   lastChanged: Set<number> | null = null;
   version = 0;
+  /** When the next reconnect attempt is due (status "reconnecting"). */
+  nextRetryAt: number | null = null;
 
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
   private retries = 0;
   private retryTimer: number | undefined;
+  private watchdog: number | undefined;
   private stopped = false;
 
   start(): () => void {
     this.stopped = false;
     this.connect();
+    const wake = () => {
+      if (document.visibilityState === "visible" && this.status !== "live") this.retryNow();
+    };
+    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", wake);
     return () => {
       this.stopped = true;
       window.clearTimeout(this.retryTimer);
-      this.socket?.close();
+      window.clearTimeout(this.watchdog);
+      window.removeEventListener("online", wake);
+      document.removeEventListener("visibilitychange", wake);
+      const socket = this.socket;
+      this.socket = null;
+      socket?.close();
     };
+  }
+
+  /** Reconnect now instead of waiting for the back-off. */
+  retryNow(): void {
+    if (this.stopped) return;
+    this.retries = 0;
+    this.reconnect(0);
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -40,16 +64,43 @@ export class LiveVessels {
   getVersion = (): number => this.version;
 
   private connect(): void {
+    window.clearTimeout(this.retryTimer);
+    this.nextRetryAt = null;
     const socket = new WebSocket(liveUrl());
     this.socket = socket;
-    socket.onmessage = (event) => this.apply(JSON.parse(event.data as string) as LiveMessage);
-    socket.onclose = () => {
-      if (this.stopped || socket !== this.socket) return;
-      this.setStatus("reconnecting");
-      // Back off 1, 2, 4 ... 15 s; the snapshot after reconnecting replaces whatever was missed.
-      const delay = Math.min(MAX_RETRY_MS, 1000 * 2 ** this.retries++);
-      this.retryTimer = window.setTimeout(() => this.connect(), delay);
+    this.arm(FIRST_MESSAGE_TIMEOUT_MS);
+    socket.onmessage = (event) => {
+      if (socket !== this.socket) return;
+      this.arm(SILENCE_TIMEOUT_MS);
+      this.apply(JSON.parse(event.data as string) as LiveMessage);
     };
+    // An error is always followed by close; handle both the same way, once.
+    socket.onerror = socket.onclose = () => {
+      if (this.stopped || socket !== this.socket) return;
+      this.reconnect();
+    };
+  }
+
+  /** Watchdog: reconnect unless a message arrives within `ms`. */
+  private arm(ms: number): void {
+    window.clearTimeout(this.watchdog);
+    const socket = this.socket;
+    this.watchdog = window.setTimeout(() => {
+      if (!this.stopped && socket === this.socket) this.reconnect();
+    }, ms);
+  }
+
+  private reconnect(delay?: number): void {
+    window.clearTimeout(this.watchdog);
+    window.clearTimeout(this.retryTimer);
+    const old = this.socket;
+    this.socket = null; // ignore whatever the old socket does from now on
+    old?.close();
+    // Back off 1, 2, 4 ... 15 s; the snapshot after reconnecting replaces whatever was missed.
+    const wait = delay ?? Math.min(MAX_RETRY_MS, 1000 * 2 ** this.retries++);
+    this.nextRetryAt = Date.now() + wait;
+    this.setStatus("reconnecting");
+    this.retryTimer = window.setTimeout(() => this.connect(), wait);
   }
 
   private apply(message: LiveMessage): void {

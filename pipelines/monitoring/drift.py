@@ -1,7 +1,7 @@
 """Rolling ETA accuracy against actual arrivals, and the retraining decision (FR-10).
 
-Each live prediction in serving.eta_predictions_history is matched to the vessel's first
-actual arrival at the predicted port after the prediction (serving.port_arrivals, from Gold).
+Each live prediction (speed layer) is matched to the vessel's first actual arrival at the predicted
+port (batch layer) by the Gold job: serving.eta_reconciliation.
 The rolling MAE over the last ``window_days`` is compared with the registered model's
 test-set MAE: above reference x (1 + tolerance) is drift, and drift triggers retraining.
 """
@@ -14,30 +14,18 @@ from dataclasses import dataclass
 WINDOW_DAYS = int(os.getenv("ETA_DRIFT_WINDOW_DAYS") or "7")
 TOLERANCE = float(os.getenv("ETA_DRIFT_TOLERANCE") or "0.2")  # compose passes "" when unset
 MIN_PREDICTIONS = int(os.getenv("ETA_DRIFT_MIN_PREDICTIONS") or "50")
-MAX_HORIZON_H = 72  # a prediction more than this far before the arrival is not matched
+MAX_HORIZON_H = 72  # a prediction more than this far before the arrival is not matched (Gold job)
 
-# Parameters: window_days, horizon_h (psycopg2 named placeholders).
+# Parameter: window_days (psycopg2 named placeholder). The matching of live predictions to actual
+# arrivals happens once, in the Gold job (gold.eta_reconciliation -> serving.eta_reconciliation).
 ACCURACY_SQL = """
-WITH matched AS (
-    SELECT DISTINCT ON (p.mmsi, p.predicted_at)
-           p.model_version,
-           p.minutes_remaining AS predicted_min,
-           EXTRACT(EPOCH FROM (a.arrived_at - p.predicted_at)) / 60.0 AS actual_min
-    FROM serving.eta_predictions_history p
-    JOIN serving.port_arrivals a
-      ON a.mmsi = p.mmsi
-     AND a.port_id = p.destination_port_id
-     AND a.arrived_at > p.predicted_at
-     AND a.arrived_at <= p.predicted_at + make_interval(hours => %(horizon_h)s)
-    WHERE p.predicted_at >= now() - make_interval(days => %(window_days)s)
-      AND p.minutes_remaining IS NOT NULL
-    ORDER BY p.mmsi, p.predicted_at, a.arrived_at
-)
 SELECT count(*),
-       avg(abs(predicted_min - actual_min)),
-       sqrt(avg((predicted_min - actual_min) ^ 2)),
+       avg(abs(error_min)),
+       sqrt(avg(error_min ^ 2)),
        max(model_version)
-FROM matched
+FROM serving.eta_reconciliation
+WHERE status = 'arrived'
+  AND predicted_at >= now() - make_interval(days => %(window_days)s)
 """
 
 

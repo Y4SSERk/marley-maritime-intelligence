@@ -3,18 +3,17 @@ table: serving.model_metrics
 owner: ml
 source: derived
 location: postgresql://postgres/marley serving.model_metrics
-refresh: daily (eta_retraining DAG)
+refresh: daily (marley_pipeline DAG, ml)
 licence: internal
 contains_personal_data: false
 retention: 365 days
 lineage:
   upstream:
-  - serving.eta_predictions_history
-  - serving.port_arrivals
+  - serving.eta_reconciliation
   - mlflow
   downstream:
   - Grafana model accuracy and drift panels
-  - eta_retraining decision
+  - marley_pipeline retraining decision
 schema:
 - name: computed_at
   type: timestamptz

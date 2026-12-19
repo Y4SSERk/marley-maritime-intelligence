@@ -3,11 +3,11 @@ table: silver.ais_positions
 owner: data-engineering
 source: derived
 location: s3a://lakehouse/silver/ais_positions
-refresh: daily (silver_gold DAG, incremental merge)
+refresh: daily (marley_pipeline DAG, incremental merge)
 licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
 contains_personal_data: true
 gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
-retention: 365 days
+retention: 365 days (purged weekly by transform.maintenance)
 partitioned_by:
 - ts_date
 lineage:
@@ -16,7 +16,7 @@ lineage:
   - bronze.hais
   downstream:
   - silver.voyages
-  - ml:gold.eta_features
+  - gold.eta_features
 schema:
 - name: mmsi
   type: bigint

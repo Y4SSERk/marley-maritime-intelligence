@@ -3,18 +3,18 @@ table: silver.voyages
 owner: data-engineering
 source: derived
 location: s3a://lakehouse/silver/voyages
-refresh: daily (silver_gold DAG; rebuilt from the earliest changed day, --full rebuilds all)
+refresh: daily (marley_pipeline DAG; rebuilt from the earliest changed day, --full rebuilds all)
 licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
 contains_personal_data: true
 gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
-retention: 365 days
+retention: 365 days (purged weekly by transform.maintenance)
 lineage:
   upstream:
   - silver.ais_positions
   - ref.ports
   downstream:
   - gold.port_arrivals
-  - ml:gold.eta_features (training labels)
+  - gold.eta_features (training labels)
 schema:
 - name: voyage_id
   type: string

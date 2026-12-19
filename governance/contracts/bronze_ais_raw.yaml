@@ -3,11 +3,11 @@ table: bronze.ais_raw
 owner: data-engineering
 source: Open Waters live AIS (Kystverket via BarentsWatch, community stations, aisstream.io)
 location: s3a://lakehouse/bronze/ais_raw
-refresh: daily (bronze_ingestion DAG, reads Kafka topic ais.raw from the last stored offset)
+refresh: daily (marley_pipeline DAG, bronze, reads Kafka topic ais.raw from the last stored offset)
 licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
 contains_personal_data: true
 gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
-retention: 365 days
+retention: 365 days (purged weekly by transform.maintenance)
 partitioned_by:
 - ingest_date
 lineage:

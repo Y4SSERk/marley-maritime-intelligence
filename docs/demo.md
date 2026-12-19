@@ -9,9 +9,12 @@ proves it. Run the preparation the day before: the first `up` builds images and 
 cp .env.example .env                                    # fill in every change-me value
 docker compose --profile core up -d --build              # live AIS -> Kafka -> PostgreSQL -> API + web app
 docker compose --profile batch up -d                     # MinIO, Airflow + Spark, MLflow (the day before)
-# Airflow: trigger reference_kystinfo once, then bronze_ingestion (silver_gold and eta_retraining follow)
+docker compose exec airflow python /opt/marley/pipelines/tools/generate_hais.py   # if no HAIS export: sample history
+# Airflow: trigger marley_pipeline (reference -> bronze -> silver -> gold -> ml)
+docker compose exec airflow python -m ml.train           # first model: must end with "is now @champion"
+ls data/models/marley-eta.json                           # the stream processor scores live within a minute
 docker compose --profile batch stop && docker compose --profile bi up -d    # 16 GB: batch and ai never together
-docker compose --profile ai up -d && docker compose exec ollama ollama pull <3-4B model>
+docker compose --profile ai up -d && docker compose exec ollama ollama pull qwen3.5:0.8b   # AGENT_MODEL in .env
 python -m pytest tests/e2e -v                            # green before going on stage
 ```
 
@@ -27,6 +30,8 @@ past. MARLEY's ETA sits next to it.
 ## 2. Live AIS flows to the map without manual action (2 min)
 
 - Web app header: the green **Live** dot, the vessel count and "under way". Wait a few seconds: arrows move.
+- Legend: tick **Traffic density (24 h)**. The heatmap shows the shipping lanes (distinct vessels per ~2 km cell);
+  zoom in on a port approach to see the fjord routes.
 - Grafana, speed layer row: **Last position written** stays under a few seconds; **Positions per minute** is steady.
 - Say how it works: Open Waters WebSocket -> Python producer -> Kafka -> Kafka Connect -> PostgreSQL -> one shared
   poll in the API -> WebSocket to every browser. Median 1.5 s from receipt to the screen (measured by `tests/e2e`).
@@ -40,21 +45,29 @@ past. MARLEY's ETA sits next to it.
 
 ## 4. Medallion layers with quality gates (2 min)
 
-- Airflow: the `bronze_ingestion` -> `silver_gold` -> `eta_retraining` chain, connected by Datasets.
+- Kafka Connect (http://localhost:8083/connectors): `hais-files-source` streams the HAIS files of `data/landing/hais`
+  into `hais.raw` (they move to `hais_done/`); the `pg-sink-*` connectors feed PostgreSQL.
+- Airflow: the single `marley_pipeline` DAG, task groups `reference` -> `bronze` -> `silver` -> `gold` -> `ml`.
 - Grafana, quality row: **Gate pass rate**, **Latest gate run per table**, **Failed expectations** (warnings such as
   join coverage do not block a batch; a critical failure quarantines it).
-- Catalogue: open `governance/contracts/silver_voyages.yaml` (owner, lineage, schema, gates). CI checks the contracts
-  against the database schema.
+- Catalogue: open `governance/CATALOG.md` (index, lineage graph, schema per table), generated from the contracts in
+  `governance/contracts/`. CI checks the contracts against the database schema.
 
 ## 5. The model beats both baselines (2 min, FR-05)
 
-MLflow: the registered model, its test MAE next to the two baselines (AIS ETA, distance / speed), by distance band
-and weather.
+MLflow (experiment `marley-eta`): the latest run's `test_mae_min` next to `baseline_dist_speed_mae_min` and
+`baseline_ais_eta_mae_min`, the `mae_*` breakdown by distance band and weather, `evaluation.json` and
+`feature_importance.json`. Models tab: `marley-eta` with the `@champion` alias. Mention the time-based split (test =
+newest 20 % of voyages) and that the Delta versions of the training data are logged.
+Start MLflow for this step only if memory allows (`docker compose --profile batch up -d mlflow minio`), or show
+screenshots taken during preparation.
 
 ## 6. Live accuracy and drift (1 min, FR-10)
 
 Grafana, model row: rolling MAE against the registered test MAE; **Drift** turns red above the tolerance, and
-`eta_retraining` retrains.
+`marley_pipeline` retrains.
+Lambda reconciliation: `SELECT status, count(*), round(avg(abs(error_min))) FROM serving.eta_reconciliation GROUP BY 1`
+shows live ETAs (speed layer) matched to the arrivals the batch layer detected.
 
 ## 7. Business questions in Superset (2 min, FR-08)
 
@@ -82,6 +95,7 @@ Web app, Agent tab:
 |---|---|
 | Header shows **Reconnecting** | `docker compose ps`; the API reconnects by itself once it is back |
 | No vessels | `docker compose logs ais-producer`; check `OPENWATERS_*` in `.env` |
-| No MARLEY ETA on any vessel | stream-processor not running, or no registered model in MLflow |
-| Superset charts empty | Gold not built yet: run `silver_gold` in Airflow |
-| Agent answers "not available" | `ai` profile not up, or the model was not pulled |
+| No MARLEY ETA on any vessel | `docker compose logs stream-processor`: no `data/models/marley-eta.json` (train a champion), or `ref.ports` empty (run `marley_pipeline`) |
+| Superset charts empty | Gold not built yet: run `marley_pipeline` in Airflow |
+| Agent says it is **offline** | `ai` profile not up, or `ollama pull qwen3.5:0.8b` (the `AGENT_MODEL`) not done (the message says which) |
+| Agent is slow | CPU inference: the first question loads the model (~30 s); keep questions to one vessel or port |

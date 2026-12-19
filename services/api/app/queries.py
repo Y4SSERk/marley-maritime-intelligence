@@ -53,9 +53,7 @@ async def vessel_summaries(
     if under_way:
         clauses.append(UNDER_WAY)
     if changed_since:
-        clauses.append(
-            "(l.received_at > %(since)s OR p.predicted_at > %(since)s OR s.updated_at > %(since)s)"
-        )
+        clauses.append("(l.received_at > %(since)s OR p.predicted_at > %(since)s OR s.updated_at > %(since)s)")
         params["since"] = changed_since
     return await fetch_all(pool, _VESSELS_SQL.format(where=" AND ".join(clauses)), params)
 

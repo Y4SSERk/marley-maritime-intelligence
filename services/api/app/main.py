@@ -7,18 +7,21 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from psycopg_pool import PoolTimeout
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from . import housekeeping
 from .config import get_settings
 from .db import create_pool
 from .live import LiveFeed
 from .queries import vessel_summaries
-from .routers import agent, health, live, ports, vessels, weather
+from .routers import agent, health, live, ports, traffic, vessels, weather
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -37,9 +40,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         poll_interval_s=settings.live_poll_interval_s,
         max_age_min=settings.live_max_age_min,
     )
+    pruning = housekeeping.start(pool, settings.prune_interval_s) if settings.prune_interval_s > 0 else None
     try:
         yield
     finally:
+        if pruning:
+            await housekeeping.stop(pruning)
         await app.state.live.stop()
         await pool.close()
 
@@ -59,8 +65,13 @@ app.add_middleware(
 
 app.add_middleware(GZipMiddleware, minimum_size=1024)  # HTTP only; the WebSocket feed is not affected
 
-for module in (health, vessels, ports, weather, live, agent):
+for module in (health, vessels, ports, weather, traffic, live, agent):
     app.include_router(module.router)
+
+
+@app.exception_handler(PoolTimeout)
+async def database_unavailable(_request: Request, _error: PoolTimeout) -> JSONResponse:
+    return JSONResponse({"detail": "The database is unavailable; try again shortly"}, status_code=503)
 
 
 class WebApp(StaticFiles):

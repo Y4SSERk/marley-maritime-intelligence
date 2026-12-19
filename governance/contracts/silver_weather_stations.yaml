@@ -3,7 +3,7 @@ table: silver.weather_stations
 owner: data-engineering
 source: derived
 location: s3a://lakehouse/silver/weather_stations
-refresh: daily (silver_gold DAG)
+refresh: daily (marley_pipeline DAG)
 licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
 contains_personal_data: false
 retention: latest record per station

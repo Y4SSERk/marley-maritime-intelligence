@@ -10,8 +10,18 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = sorted(p for p in (ROOT / "governance/contracts").glob("*.yaml") if not p.name.startswith("_"))
 SQL = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "infra/postgres/init").glob("*.sql")))
-REQUIRED = {"table", "owner", "source", "location", "refresh", "licence", "contains_personal_data", "retention",
-            "lineage", "schema"}  # fmt: skip
+REQUIRED = {
+    "table",
+    "owner",
+    "source",
+    "location",
+    "refresh",
+    "licence",
+    "contains_personal_data",
+    "retention",
+    "lineage",
+    "schema",
+}
 
 
 def load(path: Path) -> dict:
@@ -21,7 +31,7 @@ def load(path: Path) -> dict:
 def ddl() -> dict[str, list[tuple[str, str, bool]]]:
     """table -> [(column, type, nullable)] from CREATE TABLE and ALTER TABLE ... ADD COLUMN."""
     tables: dict[str, list[tuple[str, str, bool]]] = {}
-    for name, body in re.findall(r"CREATE TABLE IF NOT EXISTS (\w+\.\w+) \((.*?)\n\);", SQL, re.S):
+    for name, body in re.findall(r"CREATE TABLE IF NOT EXISTS (\w+\.\w+) \((.*?)\n\);", SQL, re.DOTALL):
         columns = tables.setdefault(name, [])
         for line in body.splitlines():
             line = line.split("--")[0].strip().rstrip(",")
@@ -32,7 +42,7 @@ def ddl() -> dict[str, list[tuple[str, str, bool]]]:
                 text = " ".join(rest)
                 not_null = "NOT NULL" in text or "PRIMARY KEY" in text
                 columns.append((column, text.replace("NOT NULL", "").replace("PRIMARY KEY", "").strip(), not not_null))
-    for name, body in re.findall(r"ALTER TABLE (\w+\.\w+)(.*?);", SQL, re.S):
+    for name, body in re.findall(r"ALTER TABLE (\w+\.\w+)(.*?);", SQL, re.DOTALL):
         for column, kind in re.findall(r"ADD COLUMN IF NOT EXISTS (\w+)\s+([a-z ]+?)\s*[,\n]", body + "\n"):
             tables[name].append((column, kind.strip(), True))
     return tables
@@ -46,7 +56,7 @@ DDL = ddl()
 @pytest.mark.parametrize("path", CONTRACTS, ids=lambda p: p.stem)
 def test_contract_is_complete(path: Path) -> None:
     contract = load(path)
-    assert REQUIRED <= contract.keys(), f"missing {REQUIRED - contract.keys()}"
+    assert contract.keys() >= REQUIRED, f"missing {REQUIRED - contract.keys()}"
     assert path.stem == contract["table"].replace(".", "_")
     assert {"upstream", "downstream"} <= contract["lineage"].keys()
     if contract["contains_personal_data"]:

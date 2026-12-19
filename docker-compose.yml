@@ -7,7 +7,7 @@
 #
 # Images (8 in total; 3 are built here, each shared by several services):
 #   marley/kafka    kafka, kafka-init, kafka-connect, connect-init   (infra/kafka/Dockerfile)
-#   marley/app      api (+ web app build), ais-producer              (services/Dockerfile)
+#   marley/app      api (+ web app build, agent), ais-producer, stream-processor (services/Dockerfile)
 #   marley/airflow  airflow, mlflow                                  (infra/airflow/Dockerfile)
 #   marley/superset, plus stock postgres, silo (MinIO), grafana, ollama
 #
@@ -42,21 +42,40 @@ x-minio-env: &minio-env
   MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
   MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
 
-# Built images. Every service using one repeats the same build, so Compose builds it once and
-# `docker compose up` works whichever of those services starts first.
+# Built images. Exactly one service builds each (kafka, api, airflow: each is in every profile that
+# uses its image); the others only run it. Two services with the same build would be built in parallel
+# by Compose's bake builder and collide on the tag ("image already exists"). pull_policy: never keeps
+# Compose from looking these local tags up on Docker Hub, where anyone could publish the same name.
 x-kafka-image: &kafka-image
-  build: ./infra/kafka
   image: marley/kafka:local
+  pull_policy: never
+
+x-kafka-build: &kafka-build
+  image: marley/kafka:local
+  pull_policy: never  # built here when missing, never looked up online
+  build: ./infra/kafka
 
 x-app-image: &app-image
-  build: ./services
   image: marley/app:local
+  pull_policy: never
+
+x-app-build: &app-build
+  image: marley/app:local
+  pull_policy: never  # built here when missing, never looked up online
+  build:
+    context: .
+    dockerfile: services/Dockerfile
 
 x-airflow-image: &airflow-image
+  image: marley/airflow:local
+  pull_policy: never
+
+x-airflow-build: &airflow-build
+  image: marley/airflow:local
+  pull_policy: never  # built here when missing, never looked up online
   build:
     context: .
     dockerfile: infra/airflow/Dockerfile
-  image: marley/airflow:local
 
 services:
   # ---------------------------------------------------------------- shared
@@ -80,7 +99,7 @@ services:
 
   # ---------------------------------------------------------------- core (speed layer + serving)
   kafka:
-    <<: [*service, *kafka-image]
+    <<: [*service, *kafka-build]
     profiles: [core, batch]
     hostname: kafka
     ports: ["127.0.0.1:9092:9092"]
@@ -105,10 +124,10 @@ services:
       KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
     volumes:
       - kafka-data:/var/lib/kafka/data
-    # Each check starts a JVM: poll fast while starting, then every 30 s.
+    # Each check starts a JVM (~1 s of CPU): poll fast while starting, then every 5 min.
     healthcheck:
       test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
-      interval: 30s
+      interval: 300s
       timeout: 10s
       retries: 5
       start_period: 90s
@@ -146,27 +165,43 @@ services:
       start_period: 60s
     mem_limit: 256m
 
-  # stream-processor:            # TODO (ML): Quix Streams app scoring the MLflow model
-  #   <<: [*service, *app-image]  # add its requirements to services/Dockerfile
-  #   profiles: [core]
-  #   command: ["python", "-m", "stream_processor"]
-  #   environment:
-  #     KAFKA_BOOTSTRAP: kafka:29092
-  #     MLFLOW_TRACKING_URI: http://mlflow:5000
-  #   depends_on:
-  #     kafka-init: { condition: service_completed_successfully }
-  #   mem_limit: 1g
+  # Live ETA scoring (Quix Streams): ais.positions -> eta.predictions. Scores the champion model that
+  # ml/train.py exports to data/models/ (no MLflow or Spark needed at serving time: core stays small).
+  # Until a model is trained it consumes and skips positions.
+  stream-processor:
+    <<: [*service, *app-image]
+    profiles: [core]
+    command: ["python", "-m", "stream_processor"]
+    environment:
+      <<: *pg-env
+      POSTGRES_HOST: postgres
+      KAFKA_BOOTSTRAP: kafka:29092
+      MODEL_PATH: /models/marley-eta.json
+      ETA_PREDICTION_INTERVAL_S: ${ETA_PREDICTION_INTERVAL_S:-}
+    volumes:
+      - ./data/models:/models:ro
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
 
+  # JDBC sinks (speed layer -> PostgreSQL) and the SpoolDir source (HAIS files in data/landing/hais -> hais.raw).
   kafka-connect:
     <<: [*service, *kafka-image]
-    profiles: [core]
-    entrypoint: ["connect-distributed.sh", "/opt/marley/connect.properties"]
+    profiles: [core, batch]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - mkdir -p /data/landing/hais /data/landing/hais_done /data/landing/hais_error
+        && exec connect-distributed.sh /opt/marley/connect.properties
     environment:
       <<: *pg-env
       KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      HAIS_ENCODING: ${HAIS_ENCODING:-UTF-8}
     ports: ["127.0.0.1:8083:8083"]
     volumes:
       - ./infra/kafka:/opt/marley:ro
+      - ./data/landing:/data/landing
     depends_on:
       kafka-init: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
@@ -181,7 +216,7 @@ services:
 
   connect-init:
     <<: [*job, *kafka-image]
-    profiles: [core]
+    profiles: [core, batch]
     depends_on:
       kafka-connect: { condition: service_healthy }
     entrypoint: ["/bin/sh", "/opt/marley/register-connectors.sh"]
@@ -190,13 +225,15 @@ services:
 
   # Also serves the React web app (live map + agent chat) at http://localhost:8000/.
   api:
-    <<: [*service, *app-image]
+    <<: [*service, *app-build]
     profiles: [core]
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
       <<: *pg-env
       POSTGRES_HOST: postgres
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      AGENT_MODEL: ${AGENT_MODEL:-}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -207,7 +244,7 @@ services:
       retries: 3
       start_period: 30s
       start_interval: 2s
-    mem_limit: 256m
+    mem_limit: 384m
 
   # ---------------------------------------------------------------- batch layer
   # Official minio/minio and minio/mc images were removed from Docker Hub in September 2026.
@@ -248,15 +285,18 @@ services:
   # Airflow runs in standalone mode (scheduler + webserver in one container).
   # Spark runs inside it in local[2] mode: jobs are plain scripts, no Spark cluster.
   airflow:
-    <<: [*service, *airflow-image]
+    <<: [*service, *airflow-build]
     profiles: [batch]
     command: standalone
     environment:
       <<: *pg-env
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
-      AIRFLOW__CORE__PARALLELISM: 4
+      # One task at a time across all DAGs: every Spark job and model training starts a JVM, and two at
+      # once overflow the 3.5 GB limit (seen 2026-12-10, catching up after downtime crashed the container).
+      AIRFLOW__CORE__PARALLELISM: 1
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-}
       # Built by pg_url.py with the password URL-encoded; the marley_postgres connection is set
       # the same way by infra/airflow/entrypoint.sh.
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: python /opt/marley/bin/pg_url.py postgresql+psycopg2 airflow
@@ -281,7 +321,7 @@ services:
       GOLD_EXCLUDE_LEISURE: ${GOLD_EXCLUDE_LEISURE:-}
       GX_ANALYTICS_ENABLED: "false"
       SPARK_MASTER: local[2]
-      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-2g}
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-1536m}
       # Retraining DAG: MLflow tracking server and its artifact store on MinIO.
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
@@ -308,7 +348,7 @@ services:
       start_period: 180s
       start_interval: 5s
     # Scheduler + webserver (~1 GB) + Spark heap (SPARK_DRIVER_MEMORY) + Python UDF workers. See README "Memory budget".
-    mem_limit: 4608m
+    mem_limit: 3584m  # core + batch must fit Docker Desktop's default 8 GB VM (README "Memory budget")
 
   # Same image as Airflow; server command and backend URL (password URL-encoded) live in
   # infra/mlflow/entrypoint.sh.
@@ -358,6 +398,7 @@ services:
     <<: *service
     build: ./infra/superset
     image: marley/superset:local
+    pull_policy: never  # built here when missing, never looked up online
     profiles: [bi]
     environment:
       <<: *pg-env
@@ -421,8 +462,12 @@ services:
   # ---------------------------------------------------------------- AI
   ollama:
     <<: *service
-    image: ollama/ollama:0.4.7
+    image: ollama/ollama:0.40.19
     profiles: [ai]
+    environment:
+      # One model, one request at a time: memory stays near the model size.
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
     ports: ["127.0.0.1:11434:11434"]
     volumes:
       - ollama-data:/root/.ollama
@@ -433,9 +478,9 @@ services:
       retries: 3
       start_period: 30s
       start_interval: 3s
-    mem_limit: 6g
+    mem_limit: 2g  # the assistant's model is about 0.5 GB
 
-  # agent: the LangGraph agent runs behind the FastAPI service (see services/agent/README.md)
+  # The assistant runs inside the api service (POST /agent/chat, see services/agent/README.md).
 
 volumes:
   pg-data:

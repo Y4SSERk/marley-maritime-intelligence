@@ -7,6 +7,7 @@ the standard [lon, lat] order; row columns are named lat/lon explicitly.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import re
@@ -79,7 +80,7 @@ def haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def line_length_nm(coords: list[list[float]]) -> float:
-    return sum(haversine_nm(a[1], a[0], b[1], b[0]) for a, b in zip(coords, coords[1:]))
+    return sum(haversine_nm(a[1], a[0], b[1], b[0]) for a, b in itertools.pairwise(coords))
 
 
 def read_layer(path: Path) -> list[dict[str, Any]]:
@@ -158,7 +159,7 @@ def densest_cluster(facilities: list[Row]) -> list[Row]:
         facilities,
         key=lambda a: (sum(d <= PORT_CLUSTER_NM for d in distances(a)), -sum(distances(a))),
     )
-    return [b for b, d in zip(facilities, distances(best)) if d <= PORT_CLUSTER_NM]
+    return [b for b, d in zip(facilities, distances(best), strict=True) if d <= PORT_CLUSTER_NM]
 
 
 def port_rows(facilities: list[Row]) -> list[Row]:

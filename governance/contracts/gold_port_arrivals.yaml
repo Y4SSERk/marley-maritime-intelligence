@@ -4,7 +4,7 @@ owner: data-engineering
 source: derived
 location: s3a://lakehouse/gold/port_arrivals
 published_to: serving.port_arrivals
-refresh: daily (silver_gold DAG, full rebuild; old versions in Delta time travel)
+refresh: daily (marley_pipeline DAG, full rebuild; old versions in Delta time travel)
 licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0); weather NLOD 2.0 and CC BY 4.0 (MET
   Norway)
 contains_personal_data: false

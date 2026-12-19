@@ -33,12 +33,12 @@ def drain(subscriber: Subscriber) -> list[dict]:
     return messages
 
 
-@pytest.fixture()
+@pytest.fixture
 def db() -> FakeDb:
     return FakeDb()
 
 
-@pytest.fixture()
+@pytest.fixture
 def feed(db: FakeDb) -> LiveFeed:
     return LiveFeed(db.fetch, poll_interval_s=3600, max_age_min=30)
 
@@ -83,7 +83,8 @@ async def test_new_prediction_is_pushed(feed: LiveFeed, db: FakeDb) -> None:
 
 
 async def test_stale_vessels_are_removed(feed: LiveFeed, db: FakeDb) -> None:
-    db.rows = [row(257000001), row(257000002, age_s=29 * 60 + 59.5)]
+    elapsed = (datetime.now(UTC) - NOW).total_seconds()  # NOW is set at import; earlier tests take seconds
+    db.rows = [row(257000001), row(257000002, age_s=29 * 60 + 59.5 - elapsed)]
     client = Subscriber()
     await join(feed, client)
     drain(client)

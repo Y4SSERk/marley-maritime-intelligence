@@ -61,6 +61,14 @@ class EtaPrediction(BaseModel):
     factors: dict[str, Any] | None = Field(None, description="Main drivers of the prediction (FR-11)")
 
 
+class VesselMatch(BaseModel):
+    mmsi: int
+    name: str | None = None
+    ship_type: int | None = None
+    destination: str | None = None
+    last_seen: datetime | None = None
+
+
 class VesselDetail(BaseModel):
     mmsi: int
     position: VesselPosition | None = None
@@ -137,3 +145,11 @@ class ChatResponse(BaseModel):
     answer: str
     conversation_id: str
     sources: list[str] = Field(default_factory=list, description="Data the answer is based on")
+
+
+class TrafficDensity(BaseModel):
+    hours: int
+    cell_lat_deg: float
+    cell_lon_deg: float
+    max_vessels: int
+    cells: list[tuple[float, float, int]] = Field(description="[lon, lat, distinct vessels] per grid cell centre")

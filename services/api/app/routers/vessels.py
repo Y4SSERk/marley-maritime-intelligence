@@ -14,6 +14,7 @@ from ..schemas import (
     RouteWeather,
     TrackPoint,
     VesselDetail,
+    VesselMatch,
     VesselPosition,
     VesselStatic,
     VesselSummary,
@@ -33,7 +34,9 @@ FROM serving.eta_predictions WHERE mmsi = %(mmsi)s
 async def list_vessels(
     request: Request,
     pool: Pool,
-    bbox: Annotated[str | None, Query(description="min_lon,min_lat,max_lon,max_lat", examples=["4,57.5,31.5,71.5"])] = None,
+    bbox: Annotated[
+        str | None, Query(description="min_lon,min_lat,max_lon,max_lat", examples=["4,57.5,31.5,71.5"])
+    ] = None,
     under_way: Annotated[bool, Query(description="Only vessels moving and not moored/anchored")] = False,
     max_age_min: Annotated[int | None, Query(ge=1, le=1440, description="Max age of last position")] = None,
     limit: Annotated[int, Query(ge=1, le=10_000)] = 5000,
@@ -48,6 +51,23 @@ async def list_vessels(
         limit=limit,
         bbox=box,
         under_way=under_way,
+    )
+
+
+@router.get("/search", response_model=list[VesselMatch])
+async def search_vessels(
+    pool: Pool,
+    q: Annotated[str, Query(min_length=2, max_length=40, description="Part of a vessel name")],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> list[dict]:
+    """Vessels whose AIS name contains `q`, the most recently heard first."""
+    pattern = "%" + q.strip().upper().translate(str.maketrans("", "", "%_\\")) + "%"  # LIKE wildcards are data
+    return await fetch_all(
+        pool,
+        "SELECT s.mmsi, s.name, s.ship_type, s.destination, l.ts AS last_seen FROM serving.vessel_static s "
+        "LEFT JOIN serving.vessel_latest l USING (mmsi) WHERE upper(s.name) LIKE %(p)s "
+        "ORDER BY l.ts DESC NULLS LAST LIMIT %(limit)s",
+        {"p": pattern, "limit": limit},
     )
 
 
@@ -94,7 +114,9 @@ async def weather_on_route(
     radius_km: Annotated[float, Query(gt=0, le=200)] = 30.0,
 ) -> RouteWeather:
     position = await fetch_one_or_404(
-        pool, "SELECT lat, lon FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", {"mmsi": mmsi},
+        pool,
+        "SELECT lat, lon FROM serving.vessel_latest WHERE mmsi = %(mmsi)s",
+        {"mmsi": mmsi},
         detail=f"No position for MMSI {mmsi}",
     )
     target = await fetch_one(

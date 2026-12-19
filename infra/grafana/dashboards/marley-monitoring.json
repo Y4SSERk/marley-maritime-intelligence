@@ -691,7 +691,7 @@
           "refId": "A"
         }
       ],
-      "description": "The silver_gold DAG runs daily; over 26 h means a run was missed.",
+      "description": "The marley_pipeline DAG runs daily; over 26 h means a run was missed.",
       "fieldConfig": {
         "defaults": {
           "unit": "h",

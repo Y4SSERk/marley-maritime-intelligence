@@ -10,15 +10,16 @@ export type VesselCategory =
   | "leisure"
   | "other";
 
+// Stepped for a dark map and dark panels: each clears 3:1 against #0e1726.
 export const CATEGORY_COLORS: Record<VesselCategory, string> = {
-  cargo: "#2f7d32",
-  tanker: "#c0392b",
-  passenger: "#1f5fbf",
-  high_speed: "#17a2b8",
-  fishing: "#d68910",
-  service: "#7d3c98",
-  leisure: "#d4508a",
-  other: "#6b7780",
+  cargo: "#4cb35a",
+  tanker: "#ee6058",
+  passenger: "#5b9cf5",
+  high_speed: "#2fc6d6",
+  fishing: "#eaa23f",
+  service: "#b07ee0",
+  leisure: "#ea76b0",
+  other: "#8e9aab",
 };
 
 /** AIS ship type -> group. Same rule as pipelines/transform/rules.py vessel_type ("unknown" shows as other). */

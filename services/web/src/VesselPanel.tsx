@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type VesselDetail, type VesselSummary } from "./api";
 import { resolvePort } from "./ports";
+import { PREDICTION_MAX_AGE_MS } from "./stats";
 import { ago, CATEGORY_COLORS, formatDuration, formatTime, navStatusLabel, relative, vesselCategory } from "./format";
 
 interface Props {
@@ -34,7 +35,11 @@ export function VesselPanel({ vessel, mmsi, onClose, onAsk }: Props) {
   const category = vesselCategory(vessel?.ship_type ?? info?.static?.ship_type ?? null);
   const prediction = info?.prediction;
   const aisEta = vessel?.ais_eta ?? info?.static?.ais_eta ?? null;
-  const predicted = vessel?.eta_predicted ?? prediction?.eta_predicted ?? null;
+  const lastPredicted = vessel?.eta_predicted ?? prediction?.eta_predicted ?? null;
+  const lastPredictedAt = vessel?.predicted_at ?? prediction?.predicted_at ?? null;
+  // Predictions stop once the vessel is in port: an old one is from a finished voyage, not a current ETA.
+  const current = lastPredictedAt != null && Date.now() - new Date(lastPredictedAt).getTime() < PREDICTION_MAX_AGE_MS;
+  const predicted = current ? lastPredicted : null;
   const port = resolvePort(vessel?.destination_port_id ?? prediction?.destination_port_id ?? null, vessel?.destination ?? info?.static?.destination ?? null);
   const gap = aisEta && predicted ? (new Date(aisEta).getTime() - new Date(predicted).getTime()) / 60_000 : null;
 
@@ -61,7 +66,13 @@ export function VesselPanel({ vessel, mmsi, onClose, onAsk }: Props) {
           <span className="label">MARLEY ETA</span>
           <strong>{predicted ? formatTime(predicted) : "–"}</strong>
           <span className="muted">
-            {predicted ? relative(predicted) : vessel?.destination ? "no prediction yet" : "no destination"}
+            {predicted
+              ? relative(predicted)
+              : lastPredicted
+                ? "no current prediction"
+                : vessel?.destination
+                  ? "no prediction yet"
+                  : "no destination"}
           </span>
         </div>
         <div>

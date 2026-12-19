@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     # Upper bound on live vessels kept and sent (the whole Norwegian coast is a few thousand).
     live_max_vessels: int = 20_000
 
+    # How often old positions and predictions are deleted from serving (app/housekeeping.py); 0 turns it off.
+    prune_interval_s: float = 3600.0
+
+    # Assistant: a small Ollama model parses the questions the rules cannot (services/agent).
+    ollama_url: str = "http://ollama:11434"
+    agent_model: str = "qwen3.5:0.8b"
+    agent_timeout_s: float = 60.0  # at most one short LLM call per question
+
     @property
     def conninfo(self) -> str:
         return make_conninfo(

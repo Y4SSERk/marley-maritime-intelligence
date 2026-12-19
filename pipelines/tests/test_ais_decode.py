@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("pyais")
 
-from transform import ais_decode  # noqa: E402
+from transform import ais_decode
 
 # Public sample sentences (pyais test suite).
 TYPE_1 = "!AIVDM,1,1,,B,15M67FC000G?ufbE`FepT@3n00Sa,0*5C"

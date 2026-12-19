@@ -36,7 +36,9 @@ def main() -> int:
                     text = text.replace(PLACEHOLDER_URI, uri)
                 # Superset expects every file under one root folder in the archive.
                 archive.writestr(f"marley/{path.relative_to(ASSETS).as_posix()}", text)
-        result = subprocess.run(["superset", "import-dashboards", "--path", str(bundle), "--username", "admin"])
+        result = subprocess.run(
+            ["superset", "import-dashboards", "--path", str(bundle), "--username", "admin"], check=False
+        )
     if result.returncode:
         print("bootstrap: dashboard import failed (see above); Superset starts anyway", file=sys.stderr)
     return 0

@@ -3,10 +3,10 @@ table: silver.weather_observations
 owner: data-engineering
 source: derived
 location: s3a://lakehouse/silver/weather_observations
-refresh: daily (silver_gold DAG, merge)
+refresh: daily (marley_pipeline DAG, merge)
 licence: NLOD 2.0 and CC BY 4.0 (MET Norway)
 contains_personal_data: false
-retention: 365 days
+retention: 365 days (purged weekly by transform.maintenance)
 partitioned_by:
 - obs_date
 lineage:
@@ -16,7 +16,7 @@ lineage:
   downstream:
   - gold.port_arrivals
   - serving.weather_latest
-  - ml:gold.eta_features
+  - gold.eta_features
 schema:
 - name: station_id
   type: string

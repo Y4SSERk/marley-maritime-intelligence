@@ -7,7 +7,7 @@ refresh: streaming (Kafka Connect JDBC sink from topic ais.positions, at most on
 licence: NLOD 2.0 (Kystverket); other Open Waters feeds per row `license` (e.g. CC0)
 contains_personal_data: true
 gdpr_note: 'Indirect: the MMSI of a leisure craft can identify a private owner. No crew data is collected.'
-retention: 3 days (prune_serving_positions task, bronze_ingestion DAG)
+retention: 3 days (API housekeeping, services/api/app/housekeeping.py)
 lineage:
   upstream:
   - kafka:ais.positions

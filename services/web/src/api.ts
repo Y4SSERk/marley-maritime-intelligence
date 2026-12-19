@@ -66,6 +66,42 @@ export interface Port {
   aliases: string[];
 }
 
+export interface TrafficDensity {
+  hours: number;
+  max_vessels: number;
+  cells: [lon: number, lat: number, vessels: number][];
+}
+
+export interface WeatherObservation {
+  element: string;
+  value: number | null;
+  unit: string | null;
+  observed_at: string;
+}
+
+export interface StationWeather {
+  station_id: string;
+  lat: number;
+  lon: number;
+  distance_km: number | null;
+  observations: WeatherObservation[];
+}
+
+export interface ExpectedArrival {
+  mmsi: number;
+  name: string | null;
+  eta_predicted: string | null;
+  minutes_remaining: number | null;
+  ais_eta: string | null;
+  predicted_at: string;
+}
+
+export interface PortArrivals {
+  port: Port;
+  expected: ExpectedArrival[];
+  recent: { mmsi: number; name: string | null; arrived_at: string }[];
+}
+
 export interface ChatResponse {
   answer: string;
   conversation_id: string;
@@ -101,6 +137,13 @@ export const api = {
   track: (mmsi: number, hours: number, signal?: AbortSignal) =>
     request<TrackPoint[]>(`/vessels/${mmsi}/track?hours=${hours}`, { signal }),
   ports: () => request<Port[]>("/ports"),
+  density: (hours: number, signal?: AbortSignal) =>
+    request<TrafficDensity>(`/traffic/density?hours=${hours}`, { signal }),
+  weatherStations: (signal?: AbortSignal) => request<StationWeather[]>("/weather/stations", { signal }),
+  weatherNear: (lat: number, lon: number, radiusKm: number, signal?: AbortSignal) =>
+    request<StationWeather[]>(`/weather/latest?lat=${lat}&lon=${lon}&radius_km=${radiusKm}`, { signal }),
+  arrivals: (port: string, signal?: AbortSignal) =>
+    request<PortArrivals>(`/ports/${encodeURIComponent(port)}/arrivals?hours_ahead=48&hours_back=24`, { signal }),
   chat: (message: string, conversationId: string | null) =>
     request<ChatResponse>("/agent/chat", {
       method: "POST",
