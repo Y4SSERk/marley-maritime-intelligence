@@ -433,3 +433,49 @@ def test_kystinfo_bronze_keeps_source_and_ingestion_time(env) -> None:
     out = bronze_frame(df, "ports").collect()[0]
     assert out["_source"] == "kystinfo/ssn_ispshavneanlegg.geojson"
     assert out["_ingested_at"] is not None and out["port_id"] == "NOBGO"
+
+
+def test_weather_join_finds_the_nearest_station_across_grid_cells(env) -> None:
+    from ml.dataset import CELL_LAT, add_weather
+
+    spark, _ = env
+    ts = datetime(2026, 12, 10, 12, 15, tzinfo=UTC)
+    edge = 121 * CELL_LAT  # 60.5 deg N: the position sits just south of a cell edge
+    rows = spark.createDataFrame(
+        [("v1", ts, edge - 0.01, 5.0)], "voyage_id string, ts timestamp, lat double, lon double"
+    )
+    stations = spark.createDataFrame(
+        [("NEAR", edge + 0.05, 5.0), ("SAME_CELL", edge - 0.2, 5.0), ("FAR", edge + 0.7, 5.0)],
+        "station_id string, lat double, lon double",
+    )
+    weather = spark.createDataFrame(
+        [
+            (s, "wind_speed", v, datetime(2026, 12, 10, 12, 0, tzinfo=UTC))
+            for s, v in (("NEAR", 1.0), ("SAME_CELL", 2.0), ("FAR", 3.0))
+        ],
+        "station_id string, element string, value double, observed_at timestamp",
+    )
+    assert add_weather(rows, stations, weather).first()["wind_speed"] == 1.0  # 3.6 nm away, in the next cell
+    only_far = stations.where("station_id = 'FAR'")  # 42 nm: beyond the 30 nm limit
+    assert add_weather(rows, only_far, weather).first()["wind_speed"] is None
+
+
+def test_ais_eta_baseline_ignores_reports_for_another_port(env) -> None:
+    from ml.dataset import add_ais_eta
+
+    spark, _ = env
+    ts = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    rows = spark.createDataFrame(
+        [("v1", ts, CARGO, "NOBGO", ts - timedelta(hours=2))],
+        "voyage_id string, ts timestamp, mmsi long, port_id string, departed_at timestamp",
+    )
+
+    def reports(destination: str):
+        return spark.createDataFrame(
+            [(CARGO, ts - timedelta(hours=3), destination, ts + timedelta(hours=4))],
+            "mmsi long, reported_at timestamp, destination string, ais_eta timestamp",
+        )
+
+    aliases = {"BERGEN": "NOBGO", "OSLO": "NOOSL"}
+    assert add_ais_eta(rows, reports("OSLO"), aliases).first()["ais_eta_min"] is None
+    assert add_ais_eta(rows, reports("BERGEN"), aliases).first()["ais_eta_min"] == 240.0

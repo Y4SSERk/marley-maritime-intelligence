@@ -177,6 +177,8 @@ def train(spark: SparkSession, settings: Settings) -> int:
     n_train, n_test = train_df.count(), test_df.count()
     if n_test < MIN_TEST_ROWS:
         log.error("Only %d test rows (need %d): load more HAIS history first", n_test, MIN_TEST_ROWS)
+        train_df.unpersist()
+        test_df.unpersist()
         return 1
     log.info("Training on %d rows, testing on %d rows (voyages arrived from %s)", n_train, n_test, cutoff)
 
@@ -217,9 +219,10 @@ def train(spark: SparkSession, settings: Settings) -> int:
         version = max(client.search_model_versions(f"name = '{MODEL_NAME}' and run_id = '{run.info.run_id}'"),
                       key=lambda v: int(v.version)).version  # fmt: skip
         if champion:
-            client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version)
+            # Export first: if writing the file fails, the alias still names the model being served.
             write_export({**doc, "version": str(version), "run_id": run.info.run_id,
                           "trained_at": datetime.now(UTC).isoformat()})  # fmt: skip
+            client.set_registered_model_alias(MODEL_NAME, MODEL_ALIAS, version)
             log.info("%s version %s is now @%s", MODEL_NAME, version, MODEL_ALIAS)
         else:
             log.warning("%s version %s does not beat the baselines: registered, not served", MODEL_NAME, version)

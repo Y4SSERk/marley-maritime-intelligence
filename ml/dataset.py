@@ -22,6 +22,7 @@ Usage (normally called by ml.train in the same Spark session):
 from __future__ import annotations
 
 import logging
+import math
 
 from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -42,6 +43,10 @@ log = logging.getLogger("eta_features")
 KEY = ["voyage_id", "ts"]
 UNKNOWN_DEPARTURE_H = 12
 REPORT_BEFORE_DEPARTURE_H = 24  # crews usually set destination and ETA in port, before leaving
+# Grid for the station search: a cell is at least MAX_STATION_NM wide up to 82 deg N (Svalbard), so the
+# 3 x 3 cells around a position hold every station within range and the join never pairs a row with all stations.
+CELL_LAT = fx.MAX_STATION_NM / 60
+CELL_LON = fx.MAX_STATION_NM / (60 * math.cos(math.radians(82)))
 
 
 @F.udf(T.IntegerType())
@@ -121,10 +126,19 @@ def add_weather(rows: DataFrame, stations: DataFrame | None, weather: DataFrame 
     names = list(fx.WEATHER_ELEMENTS.values())
     if stations is None or weather is None:
         return rows.select("*", *[F.lit(None).cast("double").alias(n) for n in names])
-    pairs = rows.select(*KEY, "lat", "lon").crossJoin(
-        F.broadcast(stations.where(F.col("lat").isNotNull()).select("station_id", F.col("lat").alias("s_lat"),
-                                                                     F.col("lon").alias("s_lon")))
+    neighbours = F.array(*[F.struct(F.lit(a).alias("a"), F.lit(b).alias("b")) for a in (-1, 0, 1) for b in (-1, 0, 1)])
+    grid = (
+        stations.where(F.col("lat").isNotNull())
+        .select("station_id", F.col("lat").alias("s_lat"), F.col("lon").alias("s_lon"), F.explode(neighbours).alias("_n"))
+        .select("station_id", "s_lat", "s_lon", (F.floor(F.col("s_lat") / CELL_LAT) + F.col("_n.a")).alias("_clat"),
+                (F.floor(F.col("s_lon") / CELL_LON) + F.col("_n.b")).alias("_clon"))
     )  # fmt: skip
+    pairs = (
+        rows.select(*KEY, "lat", "lon")
+        .withColumn("_clat", F.floor(F.col("lat") / CELL_LAT))
+        .withColumn("_clon", F.floor(F.col("lon") / CELL_LON))
+        .join(F.broadcast(grid), ["_clat", "_clon"])
+    )
     pairs = pairs.withColumn("_nm", haversine_nm(F.col("lat"), F.col("lon"), F.col("s_lat"), F.col("s_lon")))
     nearest = (
         pairs.where(F.col("_nm") <= fx.MAX_STATION_NM)
@@ -194,16 +208,27 @@ def add_traffic(rows: DataFrame, voyages: DataFrame) -> DataFrame:
     )
 
 
-def add_ais_eta(rows: DataFrame, reports: DataFrame | None) -> DataFrame:
-    """Baseline 2: the latest AIS ETA the crew reported for this voyage, as minutes from ts."""
+def add_ais_eta(rows: DataFrame, reports: DataFrame | None, aliases: dict[str, str]) -> DataFrame:
+    """Baseline 2: the latest AIS ETA the crew reported for this voyage's port, as minutes from ts.
+
+    A report counts only when its destination names the port the voyage arrived at; ``aliases`` maps
+    upper-case port names to port_id, as in Silver.
+    """
     if reports is None:
         return rows.withColumn("ais_eta_min", F.lit(None).cast("double"))
-    r = reports.select(F.col("mmsi").alias("r_mmsi"), "reported_at", "ais_eta")
+    spark = reports.sparkSession
+    names = [r[0] for r in reports.select("destination").distinct().collect() if r[0] is not None]
+    matched = [(name, rules.match_destination(name, aliases)) for name in names]
+    destinations = spark.createDataFrame([m for m in matched if m[1]], "destination string, r_port string")
+    r = reports.join(F.broadcast(destinations), "destination").select(
+        F.col("mmsi").alias("r_mmsi"), "r_port", "reported_at", "ais_eta"
+    )
     latest = (
-        rows.select(*KEY, "mmsi", "departed_at")
+        rows.select(*KEY, "mmsi", "port_id", "departed_at")
         .join(
             r,
             (F.col("mmsi") == F.col("r_mmsi"))
+            & (F.col("port_id") == F.col("r_port"))
             & F.col("reported_at").between(
                 F.col("departed_at") - F.expr(f"INTERVAL {REPORT_BEFORE_DEPARTURE_H} HOURS"), F.col("ts")
             ),
@@ -240,7 +265,8 @@ def build(spark: SparkSession, settings: Settings) -> DataFrame | None:
     rows = add_waters(spark, rows, ports, read_delta(spark, settings.bronze("kystinfo_fairways")),
                       read_delta(spark, settings.bronze("kystinfo_anchorages")))  # fmt: skip
     rows = add_traffic(rows, voyages)
-    rows = add_ais_eta(rows, read_delta(spark, settings.silver("ais_eta_reports")))
+    aliases = {alias: r["port_id"] for r in ports.select("port_id", "aliases").collect() for alias in r["aliases"]}
+    rows = add_ais_eta(rows, read_delta(spark, settings.silver("ais_eta_reports")), aliases)
     return rows.select(
         "voyage_id", "mmsi", "port_id", "ts", "arrived_at", "minutes_remaining",
         *[F.col(n).cast("double").alias(n) for n in fx.FEATURES],

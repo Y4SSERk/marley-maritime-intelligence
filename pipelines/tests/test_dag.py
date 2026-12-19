@@ -12,7 +12,7 @@ def test_marley_pipeline_dag_imports() -> None:
 
     bag = DagBag(str(Path(__file__).parents[1] / "dags"), include_examples=False)
     assert bag.import_errors == {}
-    dag = bag.get_dag("marley_pipeline")
+    dag = bag.dags["marley_pipeline"]  # get_dag() would also query the metadata database
     assert dag.task_dict["gold.gold_and_publish"].upstream_task_ids == {
         "silver.silver_voyages",
         "silver.silver_weather",

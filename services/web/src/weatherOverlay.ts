@@ -187,8 +187,8 @@ export class WeatherOverlay {
       const dx = (lon - s.lon) * 111.32 * cosLat;
       const dy = (lat - s.lat) * 110.57;
       const d2 = dx * dx + dy * dy;
-      nearest = Math.min(nearest, d2);
       if (s.u == null || s.v == null) continue;
+      nearest = Math.min(nearest, d2); // confidence comes from stations that measure wind
       const w = 1 / (d2 + 25);
       uSum += s.u * w;
       vSum += s.v * w;
@@ -226,8 +226,8 @@ export class WeatherOverlay {
           const dx = (lng - s.lon) * 111.32 * cosLat;
           const dy = (lat - s.lat) * 110.57;
           const d2 = dx * dx + dy * dy;
-          nearest = Math.min(nearest, d2);
           if (s.temp == null) continue;
+          nearest = Math.min(nearest, d2); // confidence comes from stations that measure temperature
           const w = 1 / (d2 + 25);
           tSum += s.temp * w;
           tW += w;

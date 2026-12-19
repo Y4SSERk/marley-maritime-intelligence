@@ -227,7 +227,9 @@ export function Sparkline({
   const y = (v: number) => height - 6 - ((v - lo) / span) * (height - 14);
   const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
   const id = `spark-${color.replace(/[^a-z0-9]/gi, "")}`;
-  const h = hover != null ? points[hover] : points[points.length - 1];
+  // The points can shrink under a hovered index: fall back to the latest point.
+  const hovered = hover != null ? points[hover] : undefined;
+  const h = hovered ?? points[points.length - 1];
   return (
     <div className="chart">
       <svg
@@ -251,7 +253,7 @@ export function Sparkline({
         </defs>
         <path d={`${d}L${x(t1)},${height}L${x(t0)},${height}Z`} fill={`url(#${id})`} />
         <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
-        {hover != null && <line x1={x(h.t)} x2={x(h.t)} y1={0} y2={height} className="crosshair" />}
+        {hovered && <line x1={x(h.t)} x2={x(h.t)} y1={0} y2={height} className="crosshair" />}
         <circle cx={x(h.t)} cy={y(h.v)} r={4} fill={color} stroke="var(--surface-1)" strokeWidth={2} />
       </svg>
       <div className="spark-caption">

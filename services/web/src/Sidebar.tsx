@@ -88,6 +88,14 @@ function nearestPort(ports: Port[], at: { lat: number; lon: number }): { port?: 
   return { port, km };
 }
 
+const GUST_PORT_KM = 30; // name a port only when the station is that close to it
+
+/** "near Bergen" when the station is close to a port, else its station id. */
+function gustPlace(ports: Port[], station: StationWeather): string {
+  const { port, km } = nearestPort(ports, station);
+  return port && km <= GUST_PORT_KM ? `near ${port.name}` : `station ${station.station_id}`;
+}
+
 function conditionsNear(stations: StationWeather[], at: { lat: number; lon: number }, radiusKm: number) {
   const near = stations
     .map((s) => ({ s, d: distanceKm(at, s) }))
@@ -376,17 +384,24 @@ function ArrivalsTab({
   onSelectVessel: (mmsi: number) => void;
 }) {
   const [arrivals, setArrivals] = useState<PortArrivals | null>(null);
+  const [arrivalsFailed, setArrivalsFailed] = useState(false);
   const portId = activePort?.port_id;
 
   useEffect(() => {
     if (!portId) return;
     const abort = new AbortController();
     setArrivals(null);
+    setArrivalsFailed(false);
     const load = () =>
       api
         .arrivals(portId, abort.signal)
-        .then(setArrivals)
-        .catch(() => undefined);
+        .then((data) => {
+          setArrivals(data);
+          setArrivalsFailed(false);
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) setArrivalsFailed(true); // show "–", not a loading mark; retried every minute
+        });
     load();
     const timer = window.setInterval(load, 60_000);
     return () => {
@@ -465,11 +480,11 @@ function ArrivalsTab({
         <dl className="pair">
           <div>
             <dt>Expected, next 48 h</dt>
-            <dd>{arrivals ? arrivals.expected.length : "…"}</dd>
+            <dd>{arrivals ? arrivals.expected.length : arrivalsFailed ? "–" : "…"}</dd>
           </div>
           <div>
             <dt>Arrived, last 24 h</dt>
-            <dd>{arrivals ? arrivals.recent.length : "…"}</dd>
+            <dd>{arrivals ? arrivals.recent.length : arrivalsFailed ? "–" : "…"}</dd>
           </div>
         </dl>
         {topPorts.length > 0 && (
@@ -569,7 +584,7 @@ function WeatherTab({
           <div>
             <dt>Strongest gust</dt>
             <dd>{gust ? `${gust.v.toFixed(1)} m/s` : "–"}</dd>
-            {gust && <dd className="note">near {nearestPort(ports, gust.s).port?.name ?? gust.s.station_id}</dd>}
+            {gust && <dd className="note">{gustPlace(ports, gust.s)}</dd>}
           </div>
           <div>
             <dt>Coldest</dt>

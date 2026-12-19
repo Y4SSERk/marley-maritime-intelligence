@@ -184,3 +184,41 @@ async def test_llm_down_is_reported_only_when_needed() -> None:
 
 def test_duration_wording() -> None:
     assert duration(45) == "45 min" and duration(130) == "2 h 10 min" and duration(5 * 1440) == "5 days"
+
+
+def test_hour_words_are_a_time_window_not_a_vessel_name() -> None:
+    expected = Query("port_arrivals", port="NOTOS", hours=24)
+    assert parse_rules("which ships arrive at Tromso in 24hrs", PORT_INDEX) == expected
+
+
+@pytest.mark.parametrize("content", ["[1, 2]", '"vessel_status"', "42", "null"])
+async def test_llm_reply_that_is_not_an_object_falls_back_to_help(content: str) -> None:
+    from marley_agent.parse import LlmParser
+
+    llm = LlmParser("http://ollama", "test-model")
+    llm.client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"message": {"content": content}})),
+        base_url="http://ollama",
+    )
+    assert (await llm("anything", PORT_INDEX)).intent == "help"
+
+
+def test_weather_wording_reports_only_wave_height() -> None:
+    answers = Answers(Api(client()), PORT_INDEX, now=NOW)
+    obs = [
+        {"element": "sea_surface_wave_mean_period", "value": 7.0, "observed_at": "2026-12-04T09:00:00Z"},
+        {"element": "sea_surface_wave_significant_height", "value": 1.4, "observed_at": "2026-12-04T09:00:00Z"},
+    ]
+    text = answers.conditions({"station_id": "SN1", "observations": obs}).lower()
+    assert "waves 1.4 m" in text and "7.0 m" not in text
+    assert "waves" not in answers.conditions({"station_id": "SN2", "observations": obs[:1]}).lower()
+
+
+async def test_port_weather_prefers_a_station_with_known_distance() -> None:
+    class StationsApi:
+        async def get(self, path: str, **params):
+            far = {**STATION, "station_id": "SN_UNKNOWN", "distance_km": None}
+            return 200, [far, {**STATION, "station_id": "SN_NEAR", "distance_km": 12.0}]
+
+    answer = await Answers(StationsApi(), PORT_INDEX, now=NOW).port_weather(PORTS[0])
+    assert "station SN_NEAR, 12 km away" in answer

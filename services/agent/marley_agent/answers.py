@@ -246,7 +246,8 @@ class Answers:
                 break
         if not stations:
             return f"No weather station reports near {port['name']}."
-        station = min(stations, key=lambda s: s.get("distance_km") or 0)
+        # Nearest known distance first; a station without one only when none has a distance.
+        station = min(stations, key=lambda s: (s.get("distance_km") is None, s.get("distance_km") or 0))
         distance = station.get("distance_km")
         where = f"station {station['station_id']}" + (f", {distance:.0f} km away" if distance is not None else "")
         return f"Weather at {port['name']} ({where}): {self.conditions(station)}"
@@ -268,7 +269,8 @@ class Answers:
         gust = value("max(wind_speed_of_gust PT1H)")
         if gust is not None and (speed is None or gust >= speed + 2):
             parts.append(f"gusts to {gust:.0f} m/s")
-        waves = next((value(k) for k in obs if "wave" in k), None)
+        # Wave height only: Frost also reports wave period and direction, which are not metres.
+        waves = next((value(k) for k in obs if "wave" in k and "height" in k), None)
         if waves is not None:
             parts.append(f"waves {waves:.1f} m")
         rain = value("sum(precipitation_amount PT1H)")

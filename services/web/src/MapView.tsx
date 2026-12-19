@@ -34,9 +34,10 @@ const DENSITY_STOPS: [number, string][] = [
   [0.7, "#8fbcff"],
   [1, "#e6f0ff"],
 ];
-export const DENSITY_GRADIENT = `linear-gradient(to right, ${DENSITY_STOPS.slice(1)
-  .map(([, color]) => color)
-  .join(", ")})`;
+/** The legend uses the map's own stops and offsets, transparent start included. */
+export const DENSITY_GRADIENT = `linear-gradient(to right, ${DENSITY_STOPS.map(
+  ([at, color]) => `${color} ${at * 100}%`,
+).join(", ")})`;
 
 /** Density grid as weighted points; log weights keep busy port approaches from hiding the lanes. */
 function densityFeatures({ cells, max_vessels }: TrafficDensity): GeoJSON.FeatureCollection {

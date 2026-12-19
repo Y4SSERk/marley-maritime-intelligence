@@ -25,6 +25,7 @@ PORT_INTENTS = {"port_arrivals", "port_weather"}
 
 MMSI = re.compile(r"\b(\d{9})\b")
 HOURS = re.compile(r"\b(\d{1,3})\s*(?:h|hr|hrs|hour|hours)\b")
+HOURS_WORD = re.compile(r"\d{1,3}(?:h|hr|hrs|hour|hours)", re.IGNORECASE)  # "24hrs": a time window, not a name
 WORD = re.compile(r"[\w'-]+")
 
 WEATHER = {
@@ -240,7 +241,11 @@ def parse_rules(text: str, ports: Ports, previous: Query | None = None) -> Query
 
     mmsi = MMSI.search(text)
     port, used = ports.find(words) if not mmsi else (None, set())
-    rest = [w for i, w in enumerate(words) if i not in used and w.lower() not in FILLER and not w.isdigit()]
+    rest = [
+        w
+        for i, w in enumerate(words)
+        if i not in used and w.lower() not in FILLER and not w.isdigit() and not HOURS_WORD.fullmatch(w)
+    ]
     vessel = mmsi.group(1) if mmsi else " ".join(rest)
 
     weather, arrival, status = bool(keys & WEATHER), bool(keys & ARRIVAL), bool(keys & STATUS)
@@ -343,6 +348,8 @@ class LlmParser:
         try:
             data = json.loads(response.json()["message"]["content"])
         except (KeyError, ValueError, TypeError):
+            return Query("help", by="llm")
+        if not isinstance(data, dict):  # valid JSON that ignored the schema
             return Query("help", by="llm")
         intent = data.get("intent") if data.get("intent") in INTENTS else "help"
         vessel, port_text = str(data.get("vessel") or "").strip(), str(data.get("port") or "").strip()
