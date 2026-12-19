@@ -55,7 +55,7 @@ ml/               ✅        ETA features (shared by training and live scoring),
 governance/       ✅        28 data contracts (checked against the DB schema), generated catalogue (CATALOG.md),
                             GDPR register, roles
 tests/e2e/        ✅        end-to-end tests against the running stack (live feed latency, REST, web app)
-docs/                       demo script, technical report, slides, proposal sheet, contribution sheet, diagram
+docs/                       demo script, proposal sheet, contribution sheet, diagram
 .github/workflows/ci.yml    unit tests, contract checks, web build, Compose validation
 data/landing/hais/          drop HAIS export files here; Kafka Connect streams them and moves them to hais_done/
 ```
@@ -396,8 +396,6 @@ rounds (500 000 messages per Kafka chunk, 600 000 rows per Silver round).
 
 | Deliverable | Where |
 |---|---|
-| Technical report | [`docs/report.md`](docs/report.md) (exported to `docs/MARLEY-report.docx`) |
-| Presentation slides | [`docs/slides.md`](docs/slides.md) (exported to `docs/MARLEY-slides.pptx`) |
 | Live demo script | [`docs/demo.md`](docs/demo.md) |
 | Proposal sheet (1 page) | [`docs/proposal.md`](docs/proposal.md) |
 | Individual contribution sheet | [`docs/contributions.md`](docs/contributions.md) |

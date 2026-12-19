@@ -27,3 +27,10 @@ dist/
 .vscode/
 *.log
 mlruns/
+
+# Report and presentation (kept local, not in GitHub)
+docs/MARLEY_PFA_Report.pdf
+docs/MARLEY-slides.pptx
+docs/slides.md
+docs/report.md
+docs/MARLEY-report.docx
