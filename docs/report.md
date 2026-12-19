@@ -21,7 +21,7 @@ Main results, measured on the running platform:
 |---|---|
 | Model test MAE (time-based split, 3 695 test rows) | **62.0 min** (RMSE 120.4 min) |
 | Distance / speed baseline MAE on the same rows | 77.7 min: the model is **20 % better** |
-| Crew-reported AIS ETA baseline MAE | 71 021 min (about 49 days): declared ETAs are mostly stale or wrong |
+| Crew-reported AIS ETA baseline MAE | 47 207 min (about 33 days): declared ETAs are mostly stale or wrong |
 | Live latency, AIS message received to browser | median **1.5 s** (budget 10 s) |
 | Vessels seen in one week of live AIS | 5 324; 962 port arrivals detected |
 | Quality gate runs | 132, all passed; failed batches are quarantined automatically |
@@ -40,7 +40,7 @@ estimated time of arrival (ETA) typed by the crew. Port operators, pilots, tug c
 this ETA to plan berths, pilots and cargo handling.
 
 The declared ETA has three weaknesses. It is typed by hand and often left stale for days (our data shows a mean
-error of 49 days on the vessels that broadcast one). It ignores weather, which slows vessels down in the open sea.
+error of 33 days on the vessels that broadcast one). It ignores weather, which slows vessels down in the open sea.
 And it ignores congestion at the destination. A late or early arrival costs berth time, pilot hours and fuel.
 
 ## 2.2 Decision supported and question asked
@@ -316,19 +316,19 @@ target on one scale across short and long voyages; the prediction is converted b
 - Two baselines the model must beat: distance / speed, and the crew-reported AIS ETA.
 - MAE and RMSE in minutes, overall, by distance band and by weather condition.
 - A version that beats every measurable baseline is registered as `@champion` in MLflow and exported to the stream
-  processor; MLflow also logs the Delta versions of the training tables (`eta_features` v15, `voyages` v10).
+  processor; MLflow also logs the Delta versions of the training tables (`eta_features` v16, `voyages` v10).
 
 ## 8.4 Results
 
-Champion model (run of 2026-12-19, MLflow version 5, 927 voyages, 11 796 training rows, 3 695 test rows):
+Champion model (run of 2026-12-19, MLflow version 6, 927 voyages, 11 796 training rows, 3 695 test rows):
 
 | Metric | Value |
 |---|---|
 | Test MAE | **62.0 min** |
 | Test RMSE | 120.4 min |
 | Distance / speed baseline MAE | 77.7 min |
-| AIS ETA baseline MAE | 71 021 min (rows where an AIS ETA exists: 86 %) |
-| Model MAE on the rows that have an AIS ETA | 64.6 min |
+| AIS ETA baseline MAE | 47 207 min (rows with an AIS ETA for the voyage's destination: 36 %) |
+| Model MAE on the rows that have an AIS ETA | 66.0 min |
 
 | Breakdown | MAE (min) |
 |---|---|
@@ -347,7 +347,7 @@ Training history in MLflow (experiment `marley-eta`):
 | 2 | 2026-12-06 | 65 | 311 / 111 | 19.9 | 24.6 |
 | 3, 4 | 2026-12-06 | 262 | 1 947 / 978 | 72.3 | 82.8 |
 | 5 | 2026-12-10 | 928 | 12 764 / 3 978 | 80.3 | 95.4 |
-| 6 (champion) | 2026-12-19 | 927 | 11 796 / 3 695 | 62.0 | 77.7 (final leg only, see 8.1) |
+| 6, 7 (champion) | 2026-12-19 | 927 | 11 796 / 3 695 | 62.0 | 77.7 (final leg only, see 8.1) |
 
 The model beat the distance / speed baseline at every size of data (by 19 %, 13 %, 16 % and 20 %). The absolute MAE rose
 as more voyages arrived because the baseline's error rose too: larger test sets contain longer and more varied
@@ -358,6 +358,11 @@ Runs 5 and 6 use the same voyages (928 and 927) and the same test cut-off; run 6
 (section 8.1). Its test set is therefore smaller and cleaner, and the drop from 80.3 to 62.0 min is partly an
 easier test set: the baseline fell from 95.4 to 77.7 min on the same rows. The fair comparisons are the margin over
 the baseline, which grew from 16 % to 20 %, and the near-port error, which fell from 72.6 to 60.5 min (also measured on the cleaner rows).
+
+Run 7 retrained on the same data after a code review restricted the AIS ETA baseline to reports whose destination
+matches the voyage's port (a report for another destination says nothing about this arrival). The model's metrics
+did not change; the baseline now covers 36 % of the test rows instead of 86 %, and its MAE fell from 71 021 to
+47 207 min, still about 760 times the model's.
 
 The model beats the distance / speed baseline by 20 % and the declared ETA by three orders of magnitude: most
 declared ETAs are stale (a past voyage) or placeholders. Errors are largest in moderate wind, which has few

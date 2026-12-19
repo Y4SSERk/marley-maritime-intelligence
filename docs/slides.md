@@ -8,7 +8,7 @@ Yasser Khattach, Zineb El Ayachi, Omar Haddout. Supervisor: Ayoub Esswidi. 5 AID
 
 - Every vessel broadcasts its position several times a minute (AIS), plus an ETA typed by the crew
 - Declared ETAs are stale for days, blind to weather and port congestion
-- In our data, the mean error of the declared ETA is 49 days
+- In our data, the mean error of the declared ETA is 33 days
 - Ports, pilots and planners need an ETA that moves with the vessel
 - Question: how many minutes until a vessel under way reaches its port?
 
@@ -64,12 +64,12 @@ Yasser Khattach, Zineb El Ayachi, Omar Haddout. Supervisor: Ayoub Esswidi. 5 AID
 |---|---|
 | Model test MAE | 62.0 min |
 | Distance / speed baseline | 77.7 min (model 20 % better) |
-| Declared AIS ETA baseline | 71 021 min |
+| Declared AIS ETA baseline | 47 207 min |
 | RMSE | 120.4 min |
 | MAE within 10 nm of port | 60.5 min (was 72.6) |
 | MAE calm / moderate wind | 70.6 / 155.1 min |
 
-- 927 voyages, 11 796 training rows, 3 695 test rows; registered as champion (version 5) in MLflow
+- 927 voyages, 11 796 training rows, 3 695 test rows; registered as champion (version 6) in MLflow
 - Trained on the final leg of each voyage: round trips and stops outside the port no longer pollute the labels
 
 ## MLOps: one DAG, tracked models, drift
