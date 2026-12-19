@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import logging
 
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
 from . import kystinfo
@@ -79,10 +80,26 @@ SCHEMAS = {
 }
 
 
+# Bronze keeps where each row came from; ports are derived from the ISPS facilities layer.
+SOURCE_FILES = {
+    "ports": kystinfo.FACILITIES_FILE,
+    "port_facilities": kystinfo.FACILITIES_FILE,
+    "fairways": kystinfo.FAIRWAYS_FILE,
+    "anchorages": kystinfo.ANCHORAGES_FILE,
+}
+
+
+def bronze_frame(df: DataFrame, table: str) -> DataFrame:
+    """Reference rows plus their source file and ingestion time (Bronze only; ref.* keeps the DDL columns)."""
+    return df.withColumn("_source", F.lit(f"kystinfo/{SOURCE_FILES[table]}")).withColumn(
+        "_ingested_at", F.current_timestamp()
+    )
+
+
 def write(spark: SparkSession, settings: Settings, table: str, rows: list[dict]) -> None:
     df = spark.createDataFrame([[row[f.name] for f in SCHEMAS[table].fields] for row in rows], SCHEMAS[table])
     # Static reference: a full snapshot each time (history kept by Delta time travel).
-    df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(
+    bronze_frame(df, table).write.format("delta").mode("overwrite").option("overwriteSchema", "true").save(
         settings.bronze(f"kystinfo_{table}")
     )
     # truncate=true keeps the table definition from infra/postgres/init/02-serving.sql;

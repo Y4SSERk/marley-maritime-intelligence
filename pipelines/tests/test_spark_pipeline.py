@@ -422,3 +422,14 @@ def test_hais_csv_split_uses_each_files_header(env, tmp_path) -> None:
     assert (rows["a.csv"]["lat"], rows["a.csv"]["date_time_utc"]) == ("60.39", "2026-12-18 10:00:00")
     assert (rows["b.csv"]["mmsi"], rows["b.csv"]["lon"], rows["b.csv"]["sog"]) == ("257000002", "5.73", None)
     assert {"mmsi", "ts", "lat", "lon"} <= set(hais_mapping(split.columns)[0])
+
+
+def test_kystinfo_bronze_keeps_source_and_ingestion_time(env) -> None:
+    from ingestion.kystinfo_loader import SCHEMAS, bronze_frame
+
+    spark, _ = env
+    row = {"port_id": "NOBGO", "name": "Bergen", "lat": 60.395, "lon": 5.32, "radius_nm": 1.5, "aliases": ["BERGEN"]}
+    df = spark.createDataFrame([[row[f.name] for f in SCHEMAS["ports"].fields]], SCHEMAS["ports"])
+    out = bronze_frame(df, "ports").collect()[0]
+    assert out["_source"] == "kystinfo/ssn_ispshavneanlegg.geojson"
+    assert out["_ingested_at"] is not None and out["port_id"] == "NOBGO"

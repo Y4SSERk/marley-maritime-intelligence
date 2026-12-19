@@ -3,7 +3,7 @@ table: ref.fairways
 description: Main (Hovedled) and secondary (Biled) fairways
 owner: data-engineering
 source: Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-location: s3a://lakehouse/bronze/kystinfo_fairways and postgresql://postgres/marley ref.fairways
+location: s3a://lakehouse/bronze/kystinfo_fairways (plus _source file and _ingested_at) and postgresql://postgres/marley ref.fairways
 refresh: when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 licence: NLOD 2.0 (Kystverket)
 contains_personal_data: false

@@ -3,7 +3,7 @@ table: ref.anchorages
 description: 'Anchorage areas: a vessel stopped inside one is waiting, not arrived'
 owner: data-engineering
 source: Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-location: s3a://lakehouse/bronze/kystinfo_anchorages and postgresql://postgres/marley ref.anchorages
+location: s3a://lakehouse/bronze/kystinfo_anchorages (plus _source file and _ingested_at) and postgresql://postgres/marley ref.anchorages
 refresh: when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 licence: NLOD 2.0 (Kystverket)
 contains_personal_data: false

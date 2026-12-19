@@ -769,7 +769,7 @@ Anchorage areas: a vessel stopped inside one is waiting, not arrived
 
 - **Owner:** data-engineering
 - **Source:** Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-- **Location:** s3a://lakehouse/bronze/kystinfo_anchorages and postgresql://postgres/marley ref.anchorages
+- **Location:** s3a://lakehouse/bronze/kystinfo_anchorages (plus _source file and _ingested_at) and postgresql://postgres/marley ref.anchorages
 - **Refresh:** when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 - **Licence:** NLOD 2.0 (Kystverket)
 - **Personal data:** no
@@ -796,7 +796,7 @@ Main (Hovedled) and secondary (Biled) fairways
 
 - **Owner:** data-engineering
 - **Source:** Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-- **Location:** s3a://lakehouse/bronze/kystinfo_fairways and postgresql://postgres/marley ref.fairways
+- **Location:** s3a://lakehouse/bronze/kystinfo_fairways (plus _source file and _ingested_at) and postgresql://postgres/marley ref.fairways
 - **Refresh:** when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 - **Licence:** NLOD 2.0 (Kystverket)
 - **Personal data:** no
@@ -823,7 +823,7 @@ ISPS port facilities (terminals)
 
 - **Owner:** data-engineering
 - **Source:** Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-- **Location:** s3a://lakehouse/bronze/kystinfo_port_facilities and postgresql://postgres/marley ref.port_facilities
+- **Location:** s3a://lakehouse/bronze/kystinfo_port_facilities (plus _source file and _ingested_at) and postgresql://postgres/marley ref.port_facilities
 - **Refresh:** when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 - **Licence:** NLOD 2.0 (Kystverket)
 - **Personal data:** no
@@ -849,7 +849,7 @@ One row per UN/LOCODE port, derived from its ISPS facilities
 
 - **Owner:** data-engineering
 - **Source:** Kystverket Kystinfo (GeoJSON in pipelines/reference/kystinfo)
-- **Location:** s3a://lakehouse/bronze/kystinfo_ports and postgresql://postgres/marley ref.ports
+- **Location:** s3a://lakehouse/bronze/kystinfo_ports (plus _source file and _ingested_at) and postgresql://postgres/marley ref.ports
 - **Refresh:** when ref.ports is empty or on demand (marley_pipeline DAG, reference; full snapshot, history in Delta time travel)
 - **Licence:** NLOD 2.0 (Kystverket)
 - **Personal data:** no

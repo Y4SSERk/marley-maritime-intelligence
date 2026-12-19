@@ -109,7 +109,7 @@ The platform follows a **Lambda architecture**:
 
 | Layer | Tables | Content | Quality gate |
 |---|---|---|---|
-| **Bronze** | `ais_raw`, `hais`, `frost_observations`, `frost_sources`, `kystinfo_*` | Data as received, append-only, no loss: raw line, source, licence, Kafka partition and offset (each message lands once), `_ingested_at` | Schema and completeness; most `ais_raw` lines must be AIS sentences; unique Kafka offsets |
+| **Bronze** | `ais_raw`, `hais`, `frost_observations`, `frost_sources`, `kystinfo_*` | Data as received, append-only, no loss: raw line, source, licence, Kafka partition and offset (each message lands once), `_ingested_at`; reference layers keep their source file and `_ingested_at` | Schema and completeness; most `ais_raw` lines must be AIS sentences; unique Kafka offsets |
 | **Silver** | `ais_positions`, `vessel_static`, `ais_eta_reports`, `voyages`, `weather_observations`, `weather_stations` | Decoded, typed, cleaned and deduplicated (one position per vessel per 30 s slot); invalid rows quarantined with a reason; voyages and actual arrivals reconstructed | Gates at the entry of Silver: valid MMSI, coordinates, speed, unique keys; voyage durations and distances in range |
 | **Gold** | `port_arrivals`, `port_arrivals_daily`, `arrival_cube`, `eta_features`, `eta_reconciliation` | Business tables: arrivals with weather, daily aggregates, OLAP cube, ML feature table, Lambda reconciliation | Join coverage, feature ranges, unique keys, reconciliation status |
 
