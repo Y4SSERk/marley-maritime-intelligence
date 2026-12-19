@@ -188,3 +188,40 @@ def test_promotion_edge_cases(tmp_path, monkeypatch) -> None:
         pm.promote({"version": "9"}, path, fails(ConnectionError("MLflow unreachable")))
     assert isinstance(raised.value.__cause__, OSError)
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_promotion_interrupts_logs_and_temp_files(tmp_path, caplog) -> None:
+    import json
+    import logging
+
+    from ml import promote as pm
+
+    path = tmp_path / "marley-eta.json"
+    path.write_text(json.dumps({"version": "4"}), encoding="utf-8")
+
+    def registry_down() -> None:
+        raise ConnectionError("MLflow unreachable")
+
+    def interrupted_check() -> bool:
+        raise KeyboardInterrupt
+
+    # Ctrl-C while confirming the alias: the previous export is back before the interrupt propagates.
+    with pytest.raises(KeyboardInterrupt):
+        pm.promote({"version": "5"}, path, registry_down, alias_moved=interrupted_check)
+    assert json.loads(path.read_text(encoding="utf-8")) == {"version": "4"}
+
+    # A failed first promotion says the new export was removed, not restored.
+    first = tmp_path / "first.json"
+    caplog.clear()
+    with caplog.at_level(logging.ERROR, logger="eta_promote"), pytest.raises(ConnectionError):
+        pm.promote({"version": "1"}, first, registry_down)
+    assert not first.exists()
+    assert "removed the new export" in caplog.text and "restored" not in caplog.text
+
+    # A write that cannot replace its target leaves no temporary file behind.
+    blocked = tmp_path / "blocked"
+    blocked.mkdir()
+    (blocked / "keep").write_text("x", encoding="utf-8")
+    with pytest.raises(OSError):
+        pm._write(blocked, "{}")
+    assert not list(tmp_path.glob(".*.tmp"))
