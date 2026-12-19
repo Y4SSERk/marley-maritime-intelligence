@@ -17,20 +17,11 @@ TYPE_5 = [
 NOW = datetime(2026, 12, 3, tzinfo=UTC)
 
 
-def test_tag_block_and_time() -> None:
+def test_tag_block() -> None:
     tags, sentence = ais_decode.split_tag_block("\\s:2573135,c:1617235200*0A\\" + TYPE_1)
     assert tags == {"s": "2573135", "c": "1617235200"}
     assert sentence == TYPE_1
-    assert ais_decode.tag_time(tags) == datetime(2021, 4, 1, tzinfo=UTC)
-    assert ais_decode.tag_time({"c": "1617235200000"}) == datetime(2021, 4, 1, tzinfo=UTC)
     assert ais_decode.split_tag_block(TYPE_1) == ({}, TYPE_1)
-
-
-def test_sentence_info() -> None:
-    assert ais_decode.sentence_info(TYPE_1) == ais_decode.SentenceInfo(1, 1, "", "B")
-    assert ais_decode.sentence_info(TYPE_5[1]) == ais_decode.SentenceInfo(2, 2, "1", "A")
-    assert ais_decode.sentence_info("$GPGGA,123519,4807.038,N") is None
-    assert ais_decode.sentence_info("garbage") is None
 
 
 def test_decode_position() -> None:

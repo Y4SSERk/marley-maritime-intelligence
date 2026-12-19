@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
@@ -73,9 +74,13 @@ async def search_vessels(
 
 @router.get("/{mmsi}", response_model=VesselDetail)
 async def vessel_status(mmsi: Mmsi, pool: Pool) -> VesselDetail:
-    position = await fetch_one(pool, "SELECT * FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", {"mmsi": mmsi})
-    static = await fetch_one(pool, "SELECT * FROM serving.vessel_static WHERE mmsi = %(mmsi)s", {"mmsi": mmsi})
-    prediction = await fetch_one(pool, _PREDICTION_SQL, {"mmsi": mmsi})
+    params = {"mmsi": mmsi}
+    # Three independent lookups on separate pool connections: one round trip of latency, not three.
+    position, static, prediction = await asyncio.gather(
+        fetch_one(pool, "SELECT * FROM serving.vessel_latest WHERE mmsi = %(mmsi)s", params),
+        fetch_one(pool, "SELECT * FROM serving.vessel_static WHERE mmsi = %(mmsi)s", params),
+        fetch_one(pool, _PREDICTION_SQL, params),
+    )
     if position is None and static is None:
         raise HTTPException(status_code=404, detail=f"No AIS data for MMSI {mmsi}")
     return VesselDetail(
@@ -115,18 +120,13 @@ async def weather_on_route(
 ) -> RouteWeather:
     position = await fetch_one_or_404(
         pool,
-        "SELECT lat, lon FROM serving.vessel_latest WHERE mmsi = %(mmsi)s",
-        {"mmsi": mmsi},
-        detail=f"No position for MMSI {mmsi}",
-    )
-    target = await fetch_one(
-        pool,
-        "SELECT p.destination_port_id, s.destination FROM serving.vessel_latest l "
+        "SELECT l.lat, l.lon, p.destination_port_id, s.destination FROM serving.vessel_latest l "
         "LEFT JOIN serving.eta_predictions p USING (mmsi) LEFT JOIN serving.vessel_static s USING (mmsi) "
         "WHERE l.mmsi = %(mmsi)s",
         {"mmsi": mmsi},
+        detail=f"No position for MMSI {mmsi}",
     )
-    port = await resolve_port(pool, (target or {}).get("destination_port_id") or (target or {}).get("destination"))
+    port = await resolve_port(pool, position["destination_port_id"] or position["destination"])
     if port is None:
         raise HTTPException(status_code=404, detail=f"Destination of MMSI {mmsi} is unknown or not a known port")
 

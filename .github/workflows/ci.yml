@@ -34,7 +34,8 @@ jobs:
         run: pipx run ruff==0.17.6 check .
       - name: Install
         run: |
-          pip install -r services/api/requirements-dev.txt -r services/ais-producer/requirements.txt             -r services/stream-processor/requirements.txt -r services/agent/requirements.txt
+          pip install -r services/api/requirements-dev.txt -r services/ais-producer/requirements.txt \
+            -r services/stream-processor/requirements.txt -r services/agent/requirements.txt
           pip install "pyproj>=3.7,<4" PyYAML
           pip check
       - name: API

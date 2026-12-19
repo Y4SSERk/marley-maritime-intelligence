@@ -121,14 +121,12 @@ def decode_raw(batch: DataFrame) -> DataFrame:
             "raw",
             "observed_at",
             "source",
-            "station",
             "license",
             "kafka_partition",
             "kafka_offset",
             fields[1].cast("int").alias("part_count"),
             fields[2].cast("int").alias("part_number"),
             fields[3].alias("seq_id"),
-            fields[4].alias("channel"),
         )
     )
     single = parsed.where(F.col("part_count") == 1).select(

@@ -152,7 +152,6 @@ FILLER = (
         "like",
         "and",
         "any",
-        "there",
         "my",
         "i",
         "port",
@@ -162,17 +161,8 @@ FILLER = (
         "by",
         "near",
         "around",
-        "?",
         "many",
         "much",
-        "it",
-        "its",
-        "it's",
-        "she",
-        "her",
-        "that",
-        "this",
-        "same",
         "up",
         "out",
         "going",
@@ -183,6 +173,7 @@ FILLER = (
         "day",
         "days",
     }
+    | FOLLOW_UP
     | WEATHER
     | ARRIVAL
     | STATUS
@@ -361,6 +352,3 @@ class LlmParser:
         return Query(
             intent, vessel=vessel, port=port["port_id"] if port else port_text, hours=_hours(text.lower()), by="llm"
         )
-
-    async def aclose(self) -> None:
-        await self.client.aclose()

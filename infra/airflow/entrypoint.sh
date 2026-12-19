@@ -18,7 +18,9 @@ rm -rf /tmp/spark-* /tmp/blockmgr-*
 if [[ "${1:-}" == "standalone" && -n "${AIRFLOW_ADMIN_PASSWORD:-}" ]]; then
   airflow db migrate >/dev/null
   # Reset first: `users create` exits 0 without changing anything when the user already exists.
-  airflow users reset-password --username admin --password "${AIRFLOW_ADMIN_PASSWORD}" >/dev/null 2>&1     || airflow users create --username admin --password "${AIRFLOW_ADMIN_PASSWORD}" --role Admin       --firstname Admin --lastname MARLEY --email admin@localhost >/dev/null
+  airflow users reset-password --username admin --password "${AIRFLOW_ADMIN_PASSWORD}" >/dev/null 2>&1 \
+    || airflow users create --username admin --password "${AIRFLOW_ADMIN_PASSWORD}" --role Admin \
+      --firstname Admin --lastname MARLEY --email admin@localhost >/dev/null
 fi
 
 exec /entrypoint "$@"

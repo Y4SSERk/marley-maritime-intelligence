@@ -1,7 +1,7 @@
 """ETA features: one definition for training (ml/dataset.py, Spark) and live scoring (stream processor).
 
 Plain Python, no Spark, so the stream processor imports it as is. ml/dataset.py computes the same
-features with Spark columns; tests/test_features.py pins the formulas.
+features with Spark columns; ml/tests/test_ml.py pins the formulas.
 
 A row describes a vessel under way at time ``ts`` towards port P (centre lat/lon, radius):
 

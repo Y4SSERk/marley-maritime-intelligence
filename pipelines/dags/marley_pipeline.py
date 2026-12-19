@@ -169,10 +169,10 @@ with DAG(
         )
         silver_ais >> silver_voyages
 
-    with TaskGroup("gold") as gold_group:
+    with TaskGroup("gold"):
         gold = spark_job("gold_and_publish", "transform.gold")
 
-    with TaskGroup("ml") as ml:
+    with TaskGroup("ml"):
         accuracy = BranchPythonOperator(
             task_id="measure_accuracy",
             python_callable=measure_accuracy,

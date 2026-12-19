@@ -2,8 +2,12 @@
 
 One row per vessel under way, every SAMPLE_S seconds, between the departure and the arrival of each
 voyage in silver.voyages. When the departure is unknown (the vessel was first seen at sea), the track
-starts UNKNOWN_DEPARTURE_H before the arrival, and never before the vessel's previous arrival. The label is the minutes left until the actual arrival. Features follow
-ml/features.py (same formulas as live scoring):
+starts UNKNOWN_DEPARTURE_H before the arrival, and never before the vessel's previous arrival. The label
+is the minutes left until the actual arrival. Features follow ml/features.py (same formulas as live scoring).
+
+Rows start after the voyage's last stop outside the destination port area (see leg_starts): a ferry
+calling at a terminal that is not a reference port, a vessel waiting at an outer anchorage or a work
+boat idling at sea is not yet sailing to the port, and its time there is not part of the ETA.
 
   track     positions of the voyage, rolling last hour for avg_sog_1h and closing_speed_1h
   vessel    silver.vessel_static (type, length, draught)
@@ -71,6 +75,41 @@ def course_deviation(cog: Column, bearing: Column) -> Column:
     return F.when(d > 180, 360 - d).otherwise(d)
 
 
+def leg_starts(track: DataFrame) -> DataFrame:
+    """voyage_id -> leg_start: the end of the last stop outside the destination port area.
+
+    ``track`` holds the positions of each voyage with remaining_nm and the port's radius_nm. A stop is
+    a run of consecutive positions not under way (slower than UNDER_WAY_MIN_SOG, or at anchor, moored
+    or aground) lasting at least rules.MIN_STOP_MIN, the same minimum as an arrival in silver_voyages;
+    it is outside the port area when its mean distance to the port exceeds the radius. Waiting inside
+    the port area stays in the label: that is how silver_voyages defines arriving (first stop at a berth).
+    Voyages without such a stop have no row here.
+    """
+    w = Window.partitionBy("voyage_id").orderBy("ts")
+    still = (F.coalesce(F.col("sog"), F.lit(0.0)) < fx.UNDER_WAY_MIN_SOG) | F.coalesce(
+        F.col("nav_status").isin(*fx.STOPPED_NAV_STATUS), F.lit(False)
+    )
+    runs = (
+        track.withColumn("_still", still)
+        .withColumn("_new", F.coalesce(F.col("_still") != F.lag("_still").over(w), F.lit(True)).cast("int"))
+        .withColumn("_run", F.sum("_new").over(w.rowsBetween(Window.unboundedPreceding, Window.currentRow)))
+        .where("_still")
+        .groupBy("voyage_id", "_run")
+        .agg(
+            F.min("ts").alias("_from"),
+            F.max("ts").alias("_to"),
+            F.avg("remaining_nm").alias("_nm"),
+            F.first("radius_nm").alias("_radius"),
+        )
+    )
+    long_enough = F.col("_to").cast("double") - F.col("_from").cast("double") >= rules.MIN_STOP_MIN * 60
+    return (
+        runs.where(long_enough & (F.col("_nm") > F.col("_radius")))
+        .groupBy("voyage_id")
+        .agg(F.max("_to").alias("leg_start"))
+    )
+
+
 def track_rows(voyages: DataFrame, positions: DataFrame, ports: DataFrame) -> DataFrame:
     """Positions of each voyage with remaining distance and the rolling-hour features, sampled."""
     previous = F.lag("arrived_at").over(Window.partitionBy("mmsi").orderBy("arrived_at"))
@@ -99,6 +138,10 @@ def track_rows(voyages: DataFrame, positions: DataFrame, ports: DataFrame) -> Da
         .withColumn("closing_speed_1h", F.when(t - F.col("_t0") >= fx.MIN_CLOSING_S,
                                                (F.col("_rem0") - F.col("remaining_nm")) / ((t - F.col("_t0")) / 3600)))
     )  # fmt: skip
+    # Only the last leg: rows after the last stop outside the port area (see leg_starts).
+    track = track.join(leg_starts(track), "voyage_id", "left").where(
+        F.col("leg_start").isNull() | (F.col("ts") > F.col("leg_start"))
+    )
     under_way = (F.col("sog") >= fx.UNDER_WAY_MIN_SOG) & (
         F.col("nav_status").isNull() | ~F.col("nav_status").isin(*fx.STOPPED_NAV_STATUS)
     )

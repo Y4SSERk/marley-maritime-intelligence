@@ -383,6 +383,37 @@ def test_eta_features_and_exported_model(pipeline) -> None:
     assert check_export(exported, model.transform(data)) < 1e-6
 
 
+def test_training_rows_start_after_the_last_stop_outside_the_port(env) -> None:
+    """A round trip with a call at an unlisted terminal: rows start when the vessel leaves it.
+    A short stop, and waiting inside the destination area, do not cut the voyage."""
+    from ml import dataset
+
+    spark, _ = env
+    t0 = datetime(2026, 12, 1, 8, tzinfo=UTC)
+    radius = 1.5
+    # (minute, sog, nav_status, remaining_nm)
+    track = {
+        "terminal": [(0, 12, 0, 8.0), (20, 0.1, 5, 6.0), (30, 0.1, 5, 6.0), (40, 0.2, 5, 6.0),  # 20 min moored
+                     (50, 11, 0, 4.0), (60, 11, 0, 2.0)],
+        "short": [(0, 12, 0, 8.0), (10, 0.3, 0, 6.0), (15, 0.3, 0, 6.0), (20, 12, 0, 4.0)],  # 5 min: kept
+        "inside": [(0, 12, 0, 4.0), (10, 0.0, 1, 1.0), (40, 0.0, 1, 1.0), (50, 3, 0, 1.2)],  # waiting in port
+        "two": [(0, 0.0, 5, 9.0), (15, 0.0, 5, 9.0), (25, 12, 0, 7.0), (30, 0.1, 5, 5.0), (45, 0.1, 5, 5.0),
+                (50, 10, 0, 3.0)],
+    }  # fmt: skip
+    rows = [
+        (voyage, t0 + timedelta(minutes=m), float(sog), status, nm, radius)
+        for voyage, points in track.items()
+        for m, sog, status, nm in points
+    ]
+    df = spark.createDataFrame(rows, "voyage_id string, ts timestamp, sog double, nav_status int, "
+                                     "remaining_nm double, radius_nm double")  # fmt: skip
+    starts = {r["voyage_id"]: r["leg_start"] for r in dataset.leg_starts(df).collect()}
+    assert starts == {
+        "terminal": t0.replace(tzinfo=None) + timedelta(minutes=40),
+        "two": t0.replace(tzinfo=None) + timedelta(minutes=45),  # the last of two stops
+    }
+
+
 def test_gdpr_retention_purge(env) -> None:
     from transform import maintenance
 

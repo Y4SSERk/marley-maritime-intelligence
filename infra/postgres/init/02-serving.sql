@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS serving.eta_predictions_history (
     factors             jsonb,
     PRIMARY KEY (mmsi, predicted_at)
 );
+-- The hourly pruning (app/housekeeping.py) and the Gold reconciliation filter on predicted_at alone.
+CREATE INDEX IF NOT EXISTS eta_predictions_history_predicted_idx ON serving.eta_predictions_history (predicted_at);
 
 -- ---------------------------------------------------------------- batch layer (from Gold)
 
