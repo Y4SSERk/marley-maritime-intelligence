@@ -15,7 +15,7 @@ docker compose exec airflow python -m ml.train           # first model: must end
 ls data/models/marley-eta.json                           # the stream processor scores live within a minute
 docker compose --profile batch stop && docker compose --profile bi up -d    # 16 GB: batch and ai never together
 docker compose --profile ai up -d && docker compose exec ollama ollama pull qwen3.5:0.8b   # AGENT_MODEL in .env
-python -m pytest tests/e2e -v                            # green before going on stage
+make test-e2e                                            # green before going on stage
 ```
 
 Open tabs: web app http://localhost:8000, Grafana http://localhost:3000 (dashboard "MARLEY monitoring"),

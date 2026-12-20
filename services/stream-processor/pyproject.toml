@@ -1,9 +1,23 @@
 [project]
 name = "marley-stream-processor"
 version = "0.1.0"
-requires-python = ">=3.11"
+description = "Live ETA scoring (Quix Streams) with the champion model exported by ml/train.py."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  # quixstreams caps confluent-kafka (< 2.13) and pydantic-settings (< 2.16): the other services in the
+  # marley/app image pin versions inside those ranges, and the shared uv.lock keeps them consistent.
+  "quixstreams==3.28.1",
+  "psycopg[binary]==3.3.9",
+]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "stream_processor"
 
 [tool.pytest.ini_options]
-# ml/ and pipelines/transform/rules.py are copied into the image next to src/ (services/Dockerfile).
-pythonpath = ["src", "../..", "../../pipelines"]
+# ml/ and pipelines/transform/{rules,marine}.py are copied into the image beside the package (services/Dockerfile).
+pythonpath = ["../..", "../../pipelines"]
 testpaths = ["tests"]

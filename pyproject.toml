@@ -1,0 +1,39 @@
+# uv workspace for the Python services: one lock (uv.lock), one marley/app image (services/Dockerfile).
+# pipelines/ is a separate uv project (Airflow + Spark need Python 3.11), locked in pipelines/uv.lock.
+[tool.uv]
+required-version = ">=0.14,<0.15"  # the version that wrote uv.lock; CI and the Dockerfiles use 0.14.0
+
+[tool.uv.workspace]
+members = ["services/api", "services/ais-producer", "services/stream-processor", "services/agent"]
+exclude = ["pipelines"]
+
+[dependency-groups]
+# Lint, type check and unit tests: the services, ml/, governance/ and the pipeline tests that need no Spark.
+dev = [
+  "mypy==2.5.0",
+  "pyproj>=3.7,<4",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pyyaml>=6.0",
+  "ruff==0.17.6",
+]
+
+# One lint and format setup for every Python package in the repository.
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["services/web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DTZ", "SIM", "RUF"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # ° – × and other typographic characters in messages are intended
+  "E501",                        # long SQL and data literals read better on one line
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["B011"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ais_producer", "app", "ingestion", "marley_agent", "ml", "monitoring", "quality",
+                     "stream_processor", "transform"]

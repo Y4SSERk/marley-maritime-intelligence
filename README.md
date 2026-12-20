@@ -23,6 +23,7 @@ MARLEY predicts the minutes remaining until a vessel under way reaches its desti
 
 ```
 docker-compose.yml          one stack, four profiles: core | batch | bi | ai
+pyproject.toml, uv.lock     uv workspace of the Python services (one lock, one image), dev tools, ruff config
 .env.example                every setting and secret (copy to .env)
 infra/                      configuration for off-the-shelf services
   postgres/init/            databases + serving schema (serving.*, ref.*)
@@ -44,6 +45,7 @@ pipelines/
   monitoring/               live ETA accuracy vs actual arrivals, retraining decision
   dags/                     marley_pipeline (daily): reference -> bronze -> silver -> gold -> ml, in one DAG
   tools/                    generate_hais.py: realistic synthetic HAIS files, so the batch chain runs without the export
+  pyproject.toml, uv.lock   the Airflow image's environment: Airflow's tested constraints + Spark, MLflow, GE
   config/                   frost.yaml (stations, elements), hais.yaml (HAIS CSV column mapping)
   reference/kystinfo/       Kystverket GeoJSON: ISPS port facilities, fairways, anchorages (see its README)
   tests/                    unit tests + an end-to-end Spark test on synthetic AIS
@@ -60,8 +62,9 @@ data/landing/hais/          drop HAIS export files here; Kafka Connect streams t
 
 ## Quick start
 
-Commands go through the [`Makefile`](Makefile) (`make` lists them; each target is a one-line `docker compose` or
-`pytest` call you can also run by hand). First go through the [setup checklist](docs/operations.md#manual-setup-checklist).
+Needs Docker, GNU make and [uv](https://docs.astral.sh/uv/) (0.14). Commands go through the [`Makefile`](Makefile)
+(`make` lists them; each target is a one-line `docker compose` or `uv run` call you can also run by hand). First go
+through the [setup checklist](docs/operations.md#manual-setup-checklist).
 
 ```bash
 make env          # copy .env.example to .env, then fill in the change-me values
@@ -128,8 +131,8 @@ within a minute. Details: [`ml/README.md`](ml/README.md).
 ### Tests
 
 ```bash
-make install      # lint, type-check and unit-test dependencies (in a virtualenv)
-make lint         # ruff lint + format check (rules in ruff.toml); make format fixes
+make install      # .venv with every service and the dev tools, from uv.lock
+make lint         # ruff lint + format check (rules in pyproject.toml); make format fixes
 make typecheck    # mypy on the services and the ML package
 make test         # unit tests of every package + data contracts vs the DDL (Spark tests skip without Spark)
 make web          # type check and production build of the web app
@@ -137,6 +140,10 @@ make test-spark   # every pipeline test, Spark included, inside the Airflow imag
 make test-e2e     # against the running core profile: live feed latency, REST vs feed, 10 maps, web caching
 make restart-test # stops Kafka Connect and restarts the broker; checks the sink resumes with no lost positions
 ```
+
+**Dependencies** are locked with uv: `uv.lock` for the services (the `marley/app` image) and `pipelines/uv.lock` for
+the Airflow image, which keeps Airflow on its tested constraints. After changing a `pyproject.toml`, run `make lock`;
+CI fails when a lockfile is out of date.
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` and `web`, the Spark pipeline tests on a real Spark
 (Delta Lake on local disk), and validates the Compose file for every profile. Dependabot batches dependency updates monthly.
@@ -161,6 +168,8 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` and `web`, the 
 | BI / monitoring | Apache Superset, Grafana | Query PostgreSQL directly |
 | AI assistant | Rules + Ollama (sub-1B local LLM) | Text to query, templated answers |
 | Catalogue | YAML data contracts in Git, rendered to [`governance/CATALOG.md`](governance/CATALOG.md) | No OpenMetadata or DataHub |
+| Python packaging | uv: workspace, lockfiles, `uv_build` | One lock per image; Airflow's constraints are part of `pipelines/uv.lock` |
+| Quality tooling | ruff (lint + format), mypy, pytest, GitHub Actions, Dependabot | Same `make` targets locally and in CI |
 
 ### Docker Compose profiles
 

@@ -76,6 +76,6 @@ aggregates it, writes the rolling MAE to `serving.model_metrics` (Grafana) and r
 
 ## Tests
 
-`python -m pytest ml/tests` (plain Python: features, exported trees, evaluation). The Spark side
+`uv run pytest ml/tests` (plain Python: features, exported trees, evaluation). The Spark side
 (`gold.eta_features` on a synthetic voyage, and the JSON export of a toy GBT) runs with the other Spark tests in
-the Airflow image (main README, Tests).
+the Airflow image (`make test-spark`) and in CI.

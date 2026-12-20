@@ -22,7 +22,7 @@ ais.positions -> Scorer (features: ml/features.py, model: ml/model.py) -> eta.pr
   resumes where it stopped (at-least-once; a replayed prediction is an idempotent upsert).
 - `minutes_remaining` counts from `predicted_at` (now), not from the position time.
 
-Tests: `python -m pytest` in this folder (no Kafka or PostgreSQL needed).
+Tests: `uv run pytest -q` in this folder (no Kafka or PostgreSQL needed).
 
 ## Topic contract
 

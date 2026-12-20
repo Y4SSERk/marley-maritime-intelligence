@@ -19,8 +19,8 @@ Adding or changing a table: copy [`contracts/_template.yaml`](contracts/_templat
 (or edit the existing one) in the same change as the code or SQL, then run:
 
 ```bash
-python governance/catalog.py           # regenerate CATALOG.md
-python -m pytest governance/tests      # needs pytest and PyYAML
+make catalog                           # regenerate CATALOG.md
+uv run pytest -q governance/tests      # or `make test`
 ```
 
 The ETA feature table (`gold.eta_features`, owner `ml`) is rebuilt by each training run; the stream processor writes

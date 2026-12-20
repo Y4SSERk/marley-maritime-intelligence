@@ -1,8 +1,20 @@
 [project]
 name = "marley-ais-producer"
 version = "0.1.0"
-requires-python = ">=3.11"
+description = "Live AIS: Open Waters WebSocket to Kafka (ais.raw, ais.positions, ais.static)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pyais==3.3.1",
+  "confluent-kafka==2.12.2",  # quixstreams (stream-processor, same image) needs < 2.13
+  "websockets==16.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "ais_producer"
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 testpaths = ["tests"]

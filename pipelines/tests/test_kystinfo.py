@@ -1,4 +1,4 @@
-"""Run from pipelines/: python -m pytest tests (needs pyproj, not Spark)."""
+"""Runs with `make test` (needs pyproj, not Spark)."""
 
 import json
 

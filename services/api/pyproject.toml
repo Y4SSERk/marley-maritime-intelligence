@@ -1,10 +1,35 @@
 [project]
 name = "marley-api"
 version = "0.1.0"
-requires-python = ">=3.11"
+description = "FastAPI: vessels, ETA, ports, weather, the shared live feed and the assistant; serves the web app."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "marley-agent",
+  "fastapi==0.165.0",
+  # uvicorn with only the extras the API uses (uvicorn[standard] also adds watchfiles and PyYAML,
+  # for --reload and YAML log configs).
+  "uvicorn==0.55.0",
+  "uvloop==0.23.0; sys_platform != 'win32'",
+  "httptools==0.9.0",
+  "websockets==16.0",
+  "psycopg[binary]==3.3.9",
+  "psycopg-pool==3.3.3",
+  "pydantic-settings==2.15.0",
+]
+
+[tool.uv]
+package = false  # an application run from source (uvicorn app.main:app), not a package to install
+
+[tool.uv.sources]
+marley-agent = { workspace = true }
 
 [tool.pytest.ini_options]
-pythonpath = ["."]  # marley_agent comes installed: pip install -e services/agent
+pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+  # Raised inside fastapi/starlette (third-party imports), not by MARLEY code.
+  "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

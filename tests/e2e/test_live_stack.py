@@ -1,7 +1,7 @@
 """End-to-end test of the speed and serving layers against a running stack.
 
     docker compose --profile core up -d      # wait until live AIS flows (about a minute)
-    python -m pytest tests/e2e -v            # needs httpx, websockets, pytest (services/api/requirements-dev.txt)
+    make test-e2e                            # uv: httpx, websockets and pytest come with `make install`
 
 Checks the path Open Waters -> producer -> Kafka -> Kafka Connect -> PostgreSQL -> API -> browser:
 live positions reach a WebSocket client within seconds, REST and the live feed agree, and the web app is served.

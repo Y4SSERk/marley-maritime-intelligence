@@ -1,5 +1,5 @@
 """The catalogue stays true: every serving table has a contract, PostgreSQL schemas match the DDL,
-and lineage only points to tables the catalogue knows. Run: python -m pytest governance/tests"""
+and lineage only points to tables the catalogue knows. Run: uv run pytest governance/tests"""
 
 import re
 from pathlib import Path

@@ -40,5 +40,5 @@ Open Waters WebSocket (NMEA in JSON, up to 2 streams) -> decode (pyais) ->
 ```bash
 docker compose --profile core up -d ais-producer
 docker compose logs -f ais-producer          # events per second per stream, and counters every minute
-python -m pytest                             # in this folder: config parsing and NMEA normalisation, no Kafka needed
+uv run pytest -q                             # in this folder: config parsing and NMEA normalisation, no Kafka needed
 ```
