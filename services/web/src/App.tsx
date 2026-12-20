@@ -3,6 +3,7 @@ import { api, type StationWeather } from "./api";
 import { ChatWidget } from "./ChatView";
 import { CATEGORY_COLORS, isUnderWay, type VesselCategory } from "./format";
 import { LiveVessels, useLive } from "./live";
+import { MapGuard, supportsWebGL2 } from "./MapGuard";
 import { DENSITY_GRADIENT, MapView } from "./MapView";
 import { type FlyTarget, Sidebar } from "./Sidebar";
 import { TEMPERATURE_GRADIENT } from "./weatherOverlay";
@@ -24,6 +25,7 @@ export function App() {
   const [showTemp, setShowTemp] = useState(true);
   const [stations, setStations] = useState<StationWeather[]>([]);
   const [fly, setFly] = useState<FlyTarget | null>(null);
+  const [mapSupported] = useState(() => supportsWebGL2());
   const [collapsed, setCollapsed] = useState(() => window.matchMedia("(max-width: 720px)").matches);
 
   useEffect(() => live.start(), []);
@@ -86,35 +88,39 @@ export function App() {
           onFly={setFly}
         />
         <div className="map-area">
-          <MapView
-            live={live}
-            selected={selected}
-            onSelect={setSelected}
+          <MapGuard supported={mapSupported}>
+            <MapView
+              live={live}
+              selected={selected}
+              onSelect={setSelected}
+              underWayOnly={underWayOnly}
+              density={density}
+              focus={focus}
+              stations={stations}
+              windFlow={showWind}
+              temperature={showTemp}
+              fly={fly}
+            />
+          </MapGuard>
+        {mapSupported && (
+          <Legend
             underWayOnly={underWayOnly}
+            onToggle={setUnderWayOnly}
             density={density}
-            focus={focus}
-            stations={stations}
-            windFlow={showWind}
+            onDensityToggle={(on) => {
+              setDensity(on);
+              if (on) setShowTemp(false); // one coloured field at a time
+            }}
+            wind={showWind}
+            onWindToggle={setShowWind}
             temperature={showTemp}
-            fly={fly}
+            onTemperatureToggle={(on) => {
+              setShowTemp(on);
+              if (on) setDensity(false);
+            }}
+            stationCount={stations.length}
           />
-        <Legend
-          underWayOnly={underWayOnly}
-          onToggle={setUnderWayOnly}
-          density={density}
-          onDensityToggle={(on) => {
-            setDensity(on);
-            if (on) setShowTemp(false); // one coloured field at a time
-          }}
-          wind={showWind}
-          onWindToggle={setShowWind}
-          temperature={showTemp}
-          onTemperatureToggle={(on) => {
-            setShowTemp(on);
-            if (on) setDensity(false);
-          }}
-          stationCount={stations.length}
-        />
+        )}
         {selected != null && (
           <VesselPanel
             mmsi={selected}
