@@ -346,8 +346,8 @@ services:
       retries: 5
       start_period: 180s
       start_interval: 5s
-    # Scheduler + webserver (~1 GB) + Spark heap (SPARK_DRIVER_MEMORY) + Python UDF workers. See README "Memory budget".
-    mem_limit: 3584m  # core + batch must fit Docker Desktop's default 8 GB VM (README "Memory budget")
+    # Scheduler + webserver (~1 GB) + Spark heap (SPARK_DRIVER_MEMORY) + Python UDF workers. See docs/operations.md "Memory budget".
+    mem_limit: 3584m  # core + batch must fit Docker Desktop's default 8 GB VM (docs/operations.md "Memory budget")
 
   # Same image as Airflow; server command and backend URL (password URL-encoded) live in
   # infra/mlflow/entrypoint.sh.

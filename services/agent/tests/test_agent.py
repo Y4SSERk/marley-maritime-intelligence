@@ -214,6 +214,16 @@ def test_weather_wording_reports_only_wave_height() -> None:
     assert "waves" not in answers.conditions({"station_id": "SN2", "observations": obs[:1]}).lower()
 
 
+def test_weather_wording_skips_a_malformed_observation_time() -> None:
+    answers = Answers(Api(client()), PORT_INDEX, now=NOW)
+    obs = [
+        {"element": "air_temperature", "value": 6.1, "observed_at": "not a time"},
+        {"element": "wind_speed", "value": 7.2, "observed_at": "2026-12-04T09:00:00Z"},
+    ]
+    text = answers.conditions({"station_id": "SN1", "observations": obs})
+    assert "6.1 °C" in text and "Observed" in text
+
+
 async def test_port_weather_prefers_a_station_with_known_distance() -> None:
     class StationsApi:
         async def get(self, path: str, **params):

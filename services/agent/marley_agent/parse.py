@@ -342,7 +342,7 @@ class LlmParser:
             return Query("help", by="llm")
         if not isinstance(data, dict):  # valid JSON that ignored the schema
             return Query("help", by="llm")
-        intent = data.get("intent") if data.get("intent") in INTENTS else "help"
+        intent = str(data.get("intent")) if data.get("intent") in INTENTS else "help"
         vessel, port_text = str(data.get("vessel") or "").strip(), str(data.get("port") or "").strip()
         port = ports.lookup(port_text) if port_text else None
         if intent in VESSEL_INTENTS and not vessel and previous and previous.vessel:

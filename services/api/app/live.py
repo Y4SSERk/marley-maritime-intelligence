@@ -17,6 +17,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from .db import Row
@@ -185,4 +186,4 @@ class LiveFeed:
                 if not vessels and not gone:
                     continue
                 message = json.dumps({"type": "update", "vessels": vessels, "removed": gone})
-            subscriber.push(message, lambda s=subscriber: self._snapshot(s))
+            subscriber.push(message, partial(self._snapshot, subscriber))

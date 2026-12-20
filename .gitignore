@@ -27,6 +27,7 @@ dist/
 .vscode/
 *.log
 mlruns/
+spark-warehouse/
 
 # Report and presentation (kept local, not in GitHub)
 docs/MARLEY_PFA_Report.pdf
@@ -34,3 +35,7 @@ docs/MARLEY-slides.pptx
 docs/slides.md
 docs/report.md
 docs/MARLEY-report.docx
+
+# Local-only documents and editor/agent tooling
+MARLEY Requirements Specification.pdf
+.claude/

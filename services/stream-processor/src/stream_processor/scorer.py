@@ -84,7 +84,7 @@ class Scorer:
         mmsi, ts_ms = int(position["mmsi"]), int(position["ts"])
         static = self.context.static.get(mmsi)
         port = self.context.port_for(static.destination) if static else None
-        if port is None:
+        if static is None or port is None:
             self.tracks.pop(mmsi, None)
             return None
 

@@ -24,7 +24,7 @@ SPARK_PACKAGES = ",".join(
 
 
 def get_spark(app_name: str, settings: Settings) -> SparkSession:
-    # Memory (16 GB laptop budget, see README "Memory budget"): in local mode the executor lives in
+    # Memory (16 GB laptop budget, see docs/operations.md "Memory budget"): in local mode the executor lives in
     # the driver JVM, so spark.driver.memory is the whole Spark heap. Python UDF workers (AIS decoding)
     # run beside it; spark.python.worker.memory makes them spill instead of growing.
     # Python UDF workers convert timestamps with the process time zone: make it UTC like Spark SQL.
