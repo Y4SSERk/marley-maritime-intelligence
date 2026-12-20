@@ -23,7 +23,7 @@ dependencies = [
 dev = ["pytest"]  # version from the Airflow constraints below
 
 [tool.pytest.ini_options]
-pythonpath = [".", ".."]  # the pipeline packages, and ml/ at the repository root (PYTHONPATH in the image)
+pythonpath = [".", ".."]  # the pipeline packages and ml/; Spark workers need PYTHONPATH too (image, CI)
 testpaths = ["tests"]
 
 [tool.uv]

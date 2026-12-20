@@ -39,6 +39,10 @@ jobs:
   spark:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Spark's Python workers run UDFs in separate processes: they see PYTHONPATH, not the paths pytest adds.
+    # The Airflow image sets the same in docker-compose.yml.
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/pipelines
     defaults:
       run:
         working-directory: pipelines
