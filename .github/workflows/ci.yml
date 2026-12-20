@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # publishes full version tags only; Dependabot bumps it
         with:
           version-file: pyproject.toml  # [tool.uv] required-version
           enable-cache: true
@@ -48,7 +48,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2  # publishes full version tags only; Dependabot bumps it
         with:
           version-file: pipelines/pyproject.toml
           enable-cache: true
