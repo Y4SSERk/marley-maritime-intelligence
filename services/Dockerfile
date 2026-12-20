@@ -4,7 +4,7 @@
 # from the same files training uses. Allowed files: services/Dockerfile.dockerignore.
 # The API also serves the React web app, built in the first stage: no separate web container.
 
-FROM node:24-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /web
 COPY services/web/package.json services/web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
