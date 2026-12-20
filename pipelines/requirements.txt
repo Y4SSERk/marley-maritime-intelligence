@@ -1,22 +1,22 @@
 # Installed into the Airflow image (infra/airflow/Dockerfile) next to apache-airflow.
 # The same image runs the MLflow tracking server.
-pyspark==3.5.3
-delta-spark==3.2.1
+pyspark==4.3.0
+delta-spark==4.5.0
 confluent-kafka==2.16.2
 # MLflow client and what its tracking server needs. The Dockerfile adds mlflow itself with --no-deps,
 # leaving out scikit-learn, matplotlib and docker (~200 MB): only MLflow's built-in model flavours,
 # plots and image builds use them, and MARLEY logs a custom pyfunc model.
-mlflow-skinny==2.17.2
+mlflow-skinny==3.18.1
 Flask<4
 alembic<2,!=1.10.0
 graphene<4
-gunicorn<24
-markdown>=3.3,<4
-sqlalchemy>=1.4,<3
-pyarrow>=4,<18
-requests>=2.31
-PyYAML>=6.0
-pyproj>=3.7,<4
+gunicorn<28
+markdown>=3.11.4,<4
+sqlalchemy>=2.1.10,<3
+pyarrow>=26.0.1,<27
+requests>=2.34.2
+PyYAML>=6.0.5
+pyproj>=3.8.0,<4
 # Silver: NMEA decoding (same version as services/ais-producer)
 pyais==3.3.1
 # Quality gates between the medallion layers
