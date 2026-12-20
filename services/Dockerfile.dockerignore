@@ -1,13 +1,15 @@
 # Build context is the repository root (docker-compose.yml); this file applies to services/Dockerfile only.
-# Only requirements, source code and the web app sources go in. The airflow image keeps the root .dockerignore.
+# Only the uv workspace files, source code and the web app sources go in. The airflow image keeps the root .dockerignore.
 *
-!services/api/requirements.txt
+!pyproject.toml
+!uv.lock
+!services/api/pyproject.toml
 !services/api/app/
-!services/ais-producer/requirements.txt
+!services/ais-producer/pyproject.toml
 !services/ais-producer/src/
-!services/stream-processor/requirements.txt
+!services/stream-processor/pyproject.toml
 !services/stream-processor/src/
-!services/agent/requirements.txt
+!services/agent/pyproject.toml
 !services/agent/marley_agent/
 !ml/__init__.py
 !ml/features.py

@@ -1,3 +1,0 @@
-pyais==3.3.1
-confluent-kafka==2.12.2
-websockets==16.0

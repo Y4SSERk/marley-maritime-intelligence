@@ -39,5 +39,5 @@ Ollama already installed on your machine? Skip the `ai` profile and set `OLLAMA_
 
 ## Tests
 
-`python -m pytest` in this folder: the rules, the templates against a mock API, and the LLM fallback with a fake
+`uv run pytest -q` in this folder: the rules, the templates against a mock API, and the LLM fallback with a fake
 model (no Ollama).

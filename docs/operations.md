@@ -59,8 +59,11 @@ the host, Docker Desktop's VM and a browser, so containers get about 12 GB.
 ## Docker footprint
 
 The stack uses 8 images, and the 3 built here are each shared by several services
-(`marley/kafka`, `marley/app`, `marley/airflow`; see the header of `docker-compose.yml`). Builds keep the pip
-cache in BuildKit, so a rebuild downloads only what changed. Container logs are capped at 30 MB each, and
+(`marley/kafka`, `marley/app`, `marley/airflow`; see the header of `docker-compose.yml`). Python dependencies are
+installed by uv from the lockfiles in their own layer, so a rebuild reinstalls them only when a `uv.lock` changes.
+The app image ships only its virtualenv (375 MB); the Airflow image is 2.7 GB, most of it Airflow, Spark and the
+JRE. Docker Desktop's VM needs real headroom on the Windows host during builds: with under ~4 GB of free commit
+memory (RAM + page file) the VM can crash mid-build. Container logs are capped at 30 MB each, and
 telemetry and update checks are off. Kafka compresses with zstd and every topic rolls segments every few hours, so
 retention really frees disk.
 

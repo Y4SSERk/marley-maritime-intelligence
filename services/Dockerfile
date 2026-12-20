@@ -12,25 +12,29 @@ COPY services/web/index.html services/web/tsconfig.json services/web/vite.config
 COPY services/web/src ./src
 RUN npm run build
 
+# Python dependencies from uv.lock into /app/.venv: third-party packages first (a layer cached until
+# uv.lock changes), then the workspace packages. Only the virtualenv reaches the final image, not uv.
+# No download cache: the dependency layer is rebuilt only when uv.lock changes.
+FROM python:3.12-slim AS python
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/app/.venv UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never
+WORKDIR /src
+COPY pyproject.toml uv.lock ./
+COPY services/api/pyproject.toml services/api/
+COPY services/ais-producer/pyproject.toml services/ais-producer/
+COPY services/stream-processor/pyproject.toml services/stream-processor/
+COPY services/agent/pyproject.toml services/agent/
+RUN uv sync --frozen --no-dev --all-packages --no-install-workspace
+COPY services/ais-producer/src services/ais-producer/src
+COPY services/stream-processor/src services/stream-processor/src
+COPY services/agent/marley_agent services/agent/marley_agent
+RUN uv sync --frozen --no-dev --all-packages --no-editable
+
 FROM python:3.12-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/app/src
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH PYTHONPATH=/app/src
 WORKDIR /app
-
-# The pip cache lives in BuildKit, not in the image: rebuilds reuse downloaded wheels.
-COPY services/api/requirements.txt requirements-api.txt
-COPY services/ais-producer/requirements.txt requirements-ais-producer.txt
-COPY services/stream-processor/requirements.txt requirements-stream-processor.txt
-COPY services/agent/requirements.txt requirements-agent.txt
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -r requirements-api.txt -r requirements-ais-producer.txt \
-      -r requirements-stream-processor.txt -r requirements-agent.txt && pip check
-
+COPY --from=python /app/.venv /app/.venv
 COPY services/api/app ./app
-COPY services/ais-producer/src ./src
-COPY services/stream-processor/src ./src
-COPY services/agent/marley_agent ./src/marley_agent
 COPY ml/__init__.py ml/features.py ml/model.py ./src/ml/
 COPY pipelines/transform/rules.py pipelines/transform/marine.py ./src/transform/
 RUN touch ./src/transform/__init__.py

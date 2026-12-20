@@ -1,8 +1,7 @@
 """End-to-end Bronze -> Silver -> Gold on synthetic data, with Spark and Delta on local disk.
 
-Needs pyspark, delta-spark, pyais and great_expectations (the Airflow image has them):
-  docker compose run --rm --no-deps --entrypoint bash airflow -c \\
-    "pip install -q pytest && cd /opt/marley/pipelines && python -m pytest tests"
+Needs pyspark, delta-spark, pyais and great_expectations (pipelines/uv.lock): `make test-spark` runs it in
+the Airflow image, CI on Linux with `uv sync` in pipelines/.
 A vessel leaves Stavanger, sails to Bergen and moors; a pleasure craft does the same; one
 message is heard twice; one has an invalid MMSI. No MinIO or PostgreSQL is used.
 """

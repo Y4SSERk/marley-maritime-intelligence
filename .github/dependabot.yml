@@ -1,12 +1,14 @@
 # Monthly, grouped dependency updates: one pull request per ecosystem, so CI checks each batch.
+# Not covered on purpose: pipelines/ and the Airflow base image. Airflow's version, its tested constraints
+# and pipelines/uv.lock move together: bump apache-airflow and the base image, then `make lock`.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
     groups: { actions: { patterns: ["*"] } }
-  - package-ecosystem: pip
-    directories: [/services/api, /services/ais-producer, /services/stream-processor, /services/agent, /pipelines]
+  - package-ecosystem: uv
+    directory: /
     schedule: { interval: monthly }
     groups: { python: { patterns: ["*"] } }
   - package-ecosystem: npm
@@ -14,6 +16,6 @@ updates:
     schedule: { interval: monthly }
     groups: { web: { patterns: ["*"] } }
   - package-ecosystem: docker
-    directories: [/services, /infra/airflow, /infra/kafka, /infra/superset]
+    directories: [/services, /infra/kafka, /infra/superset]
     schedule: { interval: monthly }
     groups: { images: { patterns: ["*"] } }

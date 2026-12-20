@@ -28,8 +28,7 @@ to the browser, 20-40 changed vessels per update, the same single query for 1 or
 ## Test
 
 ```bash
-pip install -r requirements-dev.txt
-python -m pytest          # unit tests, no database
+uv run pytest -q          # in this folder: unit tests, no database (or `make test` at the root)
 ```
 
 End-to-end tests against the running stack: `tests/e2e` at the repository root.
