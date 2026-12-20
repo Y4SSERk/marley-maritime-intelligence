@@ -79,7 +79,9 @@ async def stations_with_weather(pool: AsyncConnectionPool) -> list[StationWeathe
     for row in rows:
         station = stations.setdefault(
             row["station_id"],
-            StationWeather(station_id=row["station_id"], lat=row["lat"], lon=row["lon"], observations=[]),
+            StationWeather(
+                station_id=row["station_id"], lat=row["lat"], lon=row["lon"], distance_km=None, observations=[]
+            ),
         )
         station.observations.append(
             WeatherObservation(

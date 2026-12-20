@@ -276,7 +276,9 @@ class Answers:
         rain = value("sum(precipitation_amount PT1H)")
         if rain is not None:
             parts.append("no rain in the last hour" if rain == 0 else f"{rain:.1f} mm of rain in the last hour")
-        observed = max((parse_time(o["observed_at"]) for o in obs.values()), default=None)
+        # A malformed timestamp parses to None: skip it, or max() would compare None with a datetime.
+        times = [t for o in obs.values() if (t := parse_time(o["observed_at"])) is not None]
+        observed = max(times, default=None)
         text = "; ".join(parts) or "no readings"
         return text[0].upper() + text[1:] + (f". Observed {self.when(observed)}." if observed else ".")
 

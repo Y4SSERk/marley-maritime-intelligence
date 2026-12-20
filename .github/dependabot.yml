@@ -1,0 +1,19 @@
+# Monthly, grouped dependency updates: one pull request per ecosystem, so CI checks each batch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: pip
+    directories: [/services/api, /services/ais-producer, /services/stream-processor, /services/agent, /pipelines]
+    schedule: { interval: monthly }
+    groups: { python: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /services/web
+    schedule: { interval: monthly }
+    groups: { web: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directories: [/services, /infra/airflow, /infra/kafka, /infra/superset]
+    schedule: { interval: monthly }
+    groups: { images: { patterns: ["*"] } }
