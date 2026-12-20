@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2  # publishes full version tags only; Dependabot bumps it
         with:
           version-file: pyproject.toml  # [tool.uv] required-version
@@ -48,8 +48,8 @@ jobs:
       run:
         working-directory: pipelines
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
@@ -57,7 +57,7 @@ jobs:
         with:
           version-file: pipelines/pyproject.toml
           enable-cache: true
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.ivy2
           key: ivy-${{ hashFiles('pipelines/ingestion/common/spark.py') }}
@@ -73,8 +73,8 @@ jobs:
       run:
         working-directory: services/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate every profile
         run: |
           cp .env.example .env
