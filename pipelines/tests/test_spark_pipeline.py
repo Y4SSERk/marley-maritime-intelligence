@@ -500,12 +500,15 @@ def test_ais_eta_baseline_ignores_reports_for_another_port(env) -> None:
         "voyage_id string, ts timestamp, mmsi long, port_id string, departed_at timestamp",
     )
 
-    def reports(destination: str):
+    def reports(destination: str, eta=ts + timedelta(hours=4)):
         return spark.createDataFrame(
-            [(CARGO, ts - timedelta(hours=3), destination, ts + timedelta(hours=4))],
+            [(CARGO, ts - timedelta(hours=3), destination, eta)],
             "mmsi long, reported_at timestamp, destination string, ais_eta timestamp",
         )
 
     aliases = {"BERGEN": "NOBGO", "OSLO": "NOOSL"}
     assert add_ais_eta(rows, reports("OSLO"), aliases).first()["ais_eta_min"] is None
     assert add_ais_eta(rows, reports("BERGEN"), aliases).first()["ais_eta_min"] == 240.0
+    # Stale crew ETAs are not forecasts: already passed, or weeks ahead
+    assert add_ais_eta(rows, reports("BERGEN", ts - timedelta(hours=5)), aliases).first()["ais_eta_min"] is None
+    assert add_ais_eta(rows, reports("BERGEN", ts + timedelta(days=40)), aliases).first()["ais_eta_min"] is None

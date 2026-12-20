@@ -1,4 +1,5 @@
-# Checks on every push and pull request: lint, types, unit tests, the Spark pipeline, the web build and Compose.
+# Checks on every push and pull request: lint, types, unit tests with coverage, the Spark pipeline, the web tests
+# and build, and Compose.
 # The Python job runs the same Makefile targets as a developer (make install lint typecheck test), with uv.
 name: CI
 
@@ -30,7 +31,7 @@ jobs:
         run: make lint
       - name: Type check
         run: make typecheck
-      - name: Unit tests and data contracts
+      - name: Unit tests, data contracts and coverage (fails under 80 %)
         run: make test
 
   # The batch layer on real Spark: Delta Lake on local disk, Great Expectations gates, synthetic AIS end to end.
@@ -79,6 +80,8 @@ jobs:
           cache: npm
           cache-dependency-path: services/web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Unit tests with coverage
+        run: npm run coverage
       - name: Type check and build
         run: npm run build
 

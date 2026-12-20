@@ -7,7 +7,8 @@ against this API's own endpoints in process (no network hop), and the answer is 
   arrivals for port  -> GET /ports/{port}/arrivals (+ crew ETAs from GET /vessels)
   weather            -> GET /weather/latest, GET /vessels/{mmsi}/weather
 
-503 only when a question needs the LLM and Ollama is down or the model is not pulled.
+503 when a question needs the LLM and Ollama is down or the model is not pulled, or when
+AGENT_MAX_CONCURRENT questions are already being answered; 429 past AGENT_RATE_PER_MIN (app/security.py).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 
 from ..schemas import ChatRequest, ChatResponse
+from ..security import retry_after
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 log = logging.getLogger("agent")
@@ -42,11 +44,23 @@ async def get_agent(request: Request) -> Any:
 async def chat(body: ChatRequest, request: Request) -> ChatResponse:
     from marley_agent import AgentUnavailable
 
+    state = request.app.state
+    wait = state.agent_limiter.acquire(request.client.host if request.client else "unknown")
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many questions; wait a moment and ask again",
+            headers={"Retry-After": retry_after(wait)},
+        )
+    if state.agent_slots.locked():
+        raise HTTPException(status_code=503, detail="The assistant is busy; try again in a few seconds")
+
     agent = await get_agent(request)
     try:
-        answer, conversation_id, sources = await asyncio.wait_for(
-            agent.chat(body.message, body.conversation_id), timeout=request.app.state.settings.agent_timeout_s
-        )
+        async with state.agent_slots:
+            answer, conversation_id, sources = await asyncio.wait_for(
+                agent.chat(body.message, body.conversation_id), timeout=state.settings.agent_timeout_s
+            )
     except AgentUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except TimeoutError as error:

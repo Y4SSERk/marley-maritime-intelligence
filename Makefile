@@ -6,9 +6,11 @@ AGENT_MODEL ?= qwen3.5:0.8b
 SERVICES    := services/api services/ais-producer services/stream-processor services/agent
 RUN         := uv run --all-packages --locked
 MYPY        := $(RUN) mypy --ignore-missing-imports
+COV         := --cov --cov-append --cov-report=
+COV_MIN     := 80
 
 .DEFAULT_GOAL := help
-.PHONY: help env core batch bi ai down pull-model hais train install lock lint format typecheck test test-spark test-e2e web \
+.PHONY: help env core batch bi ai down pull-model hais train install lock lint format typecheck test test-spark test-e2e web web-test \
         catalog mem restart-test
 
 help: ## List the commands
@@ -68,13 +70,18 @@ typecheck: ## Type check the services and the ML package (mypy)
 	cd services/stream-processor && MYPYPATH=../..:../../pipelines $(MYPY) src
 	$(MYPY) ml
 
-test: ## Unit tests and data contracts (Spark tests skip without Spark)
-	@set -e; for d in $(SERVICES); do echo "== $$d"; $(RUN) pytest -q $$d; done
-	$(RUN) pytest -q -p no:asyncio ml/tests governance/tests
+test: ## Unit tests and data contracts with a coverage report (Spark tests skip without Spark)
+	@rm -f .coverage
+	@set -e; for d in $(SERVICES); do echo "== $$d"; $(RUN) pytest -q $(COV) $$d; done
+	$(RUN) pytest -q -p no:asyncio $(COV) ml/tests governance/tests
 	$(RUN) pytest -q -p no:asyncio pipelines
+	$(RUN) coverage report --fail-under=$(COV_MIN)
 
 test-spark: ## Every pipeline test, Spark included, in the Airflow image
 	$(COMPOSE) run --rm --no-deps --entrypoint bash airflow -c "cd /opt/marley/pipelines && uv run --frozen pytest -q"
+
+web-test: ## Web app unit tests with coverage (Vitest)
+	cd services/web && npm run coverage
 
 test-e2e: ## End-to-end tests against the running core profile
 	$(RUN) pytest tests/e2e -v

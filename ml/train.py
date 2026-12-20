@@ -136,6 +136,8 @@ def flat_metrics(report: dict[str, Any]) -> dict[str, float]:
     metrics = {
         REFERENCE_METRIC: o["mae_min"],
         "test_rmse_min": o["rmse_min"],
+        "test_median_ae_min": o["median_ae_min"],
+        "test_p90_ae_min": o["p90_ae_min"],
         "baseline_dist_speed_mae_min": o["dist_speed_mae_min"],
         "baseline_ais_eta_mae_min": o["ais_eta_mae_min"],
         "model_mae_on_ais_eta_rows_min": o["model_mae_on_ais_eta_rows_min"],
