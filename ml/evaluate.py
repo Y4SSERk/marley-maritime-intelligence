@@ -1,5 +1,7 @@
 """Evaluation on the time-based test set (plain Python, unit-tested): MAE and RMSE in minutes for the
-model and both baselines, overall and by distance band and weather condition.
+model and both baselines, overall and by distance band and weather condition. The median and 90th
+percentile of the model's absolute error are reported too: MAE alone hides whether a few long waits
+or a broad bias drive the error.
 
 A baseline is compared with the model on the rows where the baseline exists (the AIS ETA is missing
 when the crew never sent one), so each comparison uses the same rows for both.
@@ -34,6 +36,17 @@ def rmse(errors: list[float]) -> float | None:
     return math.sqrt(sum(e * e for e in errors) / len(errors)) if errors else None
 
 
+def percentile(errors: list[float], q: float) -> float | None:
+    """q-th percentile (0-100) of the absolute errors, linear interpolation between ranks."""
+    if not errors:
+        return None
+    ordered = sorted(abs(e) for e in errors)
+    rank = (len(ordered) - 1) * q / 100
+    low = math.floor(rank)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (rank - low)
+
+
 def distance_band(nm: float) -> str:
     return next(label for limit, label in DISTANCE_BANDS if nm < limit)
 
@@ -46,6 +59,8 @@ def _scores(rows: list[Row]) -> dict[str, float | int | None]:
         "rows": len(rows),
         "mae_min": mae(model),
         "rmse_min": rmse(model),
+        "median_ae_min": percentile(model, 50),
+        "p90_ae_min": percentile(model, 90),
         "dist_speed_rows": len(dist),
         "dist_speed_mae_min": mae([r.dist_speed - r.actual for r in dist]),  # type: ignore[operator]
         "model_mae_on_dist_speed_rows_min": mae([r.predicted - r.actual for r in dist]),

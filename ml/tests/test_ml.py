@@ -109,6 +109,15 @@ def test_report_compares_baselines_on_the_same_rows() -> None:
     assert set(report["by_distance_band"]) == {"0-10 nm", "10-50 nm", "50-150 nm", "150+ nm"}
 
 
+def test_percentiles_of_absolute_error() -> None:
+    errors = [-40.0, 10.0, -20.0, 30.0, 0.0]  # absolute: 0, 10, 20, 30, 40
+    assert evaluate.percentile(errors, 50) == pytest.approx(20.0)
+    assert evaluate.percentile(errors, 90) == pytest.approx(36.0)
+    assert evaluate.percentile([], 50) is None
+    overall = evaluate.report(rows(10.0, n=200))["overall"]
+    assert overall["median_ae_min"] == pytest.approx(10.0) and overall["p90_ae_min"] == pytest.approx(10.0)
+
+
 def test_champion_rules() -> None:
     assert not evaluate.is_champion(evaluate.report(rows(40.0, n=200))["beats_baselines"])
     few = evaluate.report(rows(10.0, n=60))  # 30 AIS ETA rows < MIN_BASELINE_ROWS: not compared

@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     ollama_url: str = "http://ollama:11434"
     agent_model: str = "qwen3.5:0.8b"
     agent_timeout_s: float = 60.0  # at most one short LLM call per question
+    # Abuse limits on the assistant (app/security.py): questions per minute per client address (0 turns it
+    # off), questions allowed in a burst, and questions answered at the same time.
+    agent_rate_per_min: float = 20.0
+    agent_burst: int = 5
+    agent_max_concurrent: int = 2
 
     @property
     def conninfo(self) -> str:

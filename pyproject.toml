@@ -14,6 +14,7 @@ dev = [
   "pyproj>=3.7,<4",
   "pytest==9.2.0",
   "pytest-asyncio==1.5.0",
+  "pytest-cov==7.0.0",
   "pyyaml>=6.0",
   "ruff==0.17.6",
 ]
@@ -37,3 +38,16 @@ ignore = [
 [tool.ruff.lint.isort]
 known-first-party = ["ais_producer", "app", "ingestion", "marley_agent", "ml", "monitoring", "quality",
                      "stream_processor", "transform"]
+
+# `make test` measures line and branch coverage of the services and ml/ across its pytest runs.
+# The Spark jobs (ml/train.py, ml/dataset.py, pipelines/) run in the CI spark job, not here.
+[tool.coverage.run]
+branch = true
+source = ["services/api/app", "services/agent/marley_agent", "services/ais-producer/src",
+          "services/stream-processor/src", "ml"]
+omit = ["*/tests/*", "ml/train.py", "ml/dataset.py"]
+
+[tool.coverage.report]
+skip_covered = true
+skip_empty = true
+show_missing = false

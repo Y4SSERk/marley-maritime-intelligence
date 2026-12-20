@@ -19,6 +19,27 @@ MARLEY predicts the minutes remaining until a vessel under way reaches its desti
 
 ---
 
+## Results
+
+Champion `marley-eta` v6, trained on the real lake (927 voyages; 11 796 training rows, test set = the newest 20 % of
+voyages, 3 695 rows). Errors are in minutes until arrival at the destination port.
+
+| Metric | Model | Distance / speed baseline |
+|---|---|---|
+| MAE, whole test set | **62.0** | 77.7 (model 20 % better) |
+| RMSE | 120.4 | |
+| MAE within 10 nm of the port | 60.5 | |
+| MAE in calm / moderate wind | 70.6 / 155.1 | |
+
+What limits it: most of the remaining error near the port is vessels waiting (at an anchorage or a terminal within
+3 nm) before they berth, and round trips, mostly ferries, whose departure and arrival port are the same. On clean
+port-to-port approaches the 0-10 nm error was about 14 minutes (analysis of v4). The next step is labelling the arrival at the port-area
+entry instead of at the berth.
+
+The crew-declared AIS ETA is the second baseline. Many crews never update it, so ETAs already in the past or weeks
+ahead are now dropped as not being forecasts (`AIS_ETA_RANGE_MIN` in `ml/dataset.py`); its MAE is re-measured at the
+next training run. Every run also logs the median and 90th percentile error to MLflow.
+
 ## Repository layout
 
 ```
@@ -134,7 +155,8 @@ within a minute. Details: [`ml/README.md`](ml/README.md).
 make install      # .venv with every service and the dev tools, from uv.lock
 make lint         # ruff lint + format check (rules in pyproject.toml); make format fixes
 make typecheck    # mypy on the services and the ML package
-make test         # unit tests of every package + data contracts vs the DDL (Spark tests skip without Spark)
+make test         # unit tests of every package + data contracts vs the DDL, with coverage (fails under 80 %)
+make web-test     # web app unit tests (Vitest) with coverage (fails under 85 % of lines)
 make web          # type check and production build of the web app
 make test-spark   # every pipeline test, Spark included, inside the Airflow image (no MinIO or PostgreSQL needed)
 make test-e2e     # against the running core profile: live feed latency, REST vs feed, 10 maps, web caching
@@ -145,8 +167,16 @@ make restart-test # stops Kafka Connect and restarts the broker; checks the sink
 the Airflow image, which keeps Airflow on its tested constraints. After changing a `pyproject.toml`, run `make lock`;
 CI fails when a lockfile is out of date.
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` and `web`, the Spark pipeline tests on a real Spark
-(Delta Lake on local disk), and validates the Compose file for every profile. Dependabot batches dependency updates monthly.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, `test` (with coverage), the web tests and build, the Spark
+pipeline tests on a real Spark (Delta Lake on local disk), and validates the Compose file for every profile. Dependabot batches dependency updates monthly.
+
+### Security
+
+The stack is built for a laptop: every port is bound to `127.0.0.1`, and every secret comes from `.env` (never
+committed). The API serves public AIS data, so reads need no login. The assistant, the one costly endpoint, is
+rate-limited per client (`AGENT_RATE_PER_MIN`, `AGENT_BURST`) and answers at most `AGENT_MAX_CONCURRENT` questions at
+once; every response carries `nosniff`, `DENY` framing and a strict referrer policy. To expose it beyond localhost,
+put it behind a reverse proxy with TLS, and set `API_CORS_ORIGINS` to the public origin.
 
 ## Tech stack
 

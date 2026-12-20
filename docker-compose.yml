@@ -234,6 +234,9 @@ services:
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       AGENT_MODEL: ${AGENT_MODEL:-}
+      AGENT_RATE_PER_MIN: ${AGENT_RATE_PER_MIN:-}
+      AGENT_BURST: ${AGENT_BURST:-}
+      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }

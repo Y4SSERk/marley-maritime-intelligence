@@ -15,7 +15,7 @@ boat idling at sea is not yet sailing to the port, and its time there is not par
   waters    distance to the nearest fairway; anchorages near the port (bronze.kystinfo_*)
   traffic   voyages in progress to the same port in that hour; arrivals there in the 7 days before
   baseline  latest crew-reported AIS ETA before ts, sent at most 24 h before departure
-            (silver.ais_eta_reports), kept as ais_eta_min
+            (silver.ais_eta_reports), kept as ais_eta_min when it is a plausible forecast (see AIS_ETA_RANGE_MIN)
 
 GDPR: leisure craft are left out, like the rest of Gold (GOLD_EXCLUDE_LEISURE).
 
@@ -47,6 +47,9 @@ log = logging.getLogger("eta_features")
 KEY = ["voyage_id", "ts"]
 UNKNOWN_DEPARTURE_H = 12
 REPORT_BEFORE_DEPARTURE_H = 24  # crews usually set destination and ETA in port, before leaving
+# A crew ETA already in the past, or more than a week ahead, is a stale or default value the crew never updated,
+# not a forecast: kept, it turns the baseline's MAE into weeks and makes "beats the AIS ETA" meaningless.
+AIS_ETA_RANGE_MIN = (-30.0, 7 * 24 * 60.0)
 # Grid for the station search: a cell is at least MAX_STATION_NM wide up to 82 deg N (Svalbard), so the
 # 3 x 3 cells around a position hold every station within range and the join never pairs a row with all stations.
 CELL_LAT = fx.MAX_STATION_NM / 60
@@ -255,7 +258,7 @@ def add_ais_eta(rows: DataFrame, reports: DataFrame | None, aliases: dict[str, s
     """Baseline 2: the latest AIS ETA the crew reported for this voyage's port, as minutes from ts.
 
     A report counts only when its destination names the port the voyage arrived at; ``aliases`` maps
-    upper-case port names to port_id, as in Silver.
+    upper-case port names to port_id, as in Silver. An ETA outside AIS_ETA_RANGE_MIN of ts is left out.
     """
     if reports is None:
         return rows.withColumn("ais_eta_min", F.lit(None).cast("double"))
@@ -280,7 +283,9 @@ def add_ais_eta(rows: DataFrame, reports: DataFrame | None, aliases: dict[str, s
         .agg(F.max_by("ais_eta", "reported_at").alias("_ais_eta"))
     )
     minutes = (F.col("_ais_eta").cast("double") - F.col("ts").cast("double")) / 60
-    return rows.join(latest, KEY, "left").withColumn("ais_eta_min", minutes).drop("_ais_eta")
+    lo, hi = AIS_ETA_RANGE_MIN
+    plausible = F.when(minutes.between(lo, hi), minutes)
+    return rows.join(latest, KEY, "left").withColumn("ais_eta_min", plausible).drop("_ais_eta")
 
 
 def build(spark: SparkSession, settings: Settings) -> DataFrame | None:
