@@ -32,13 +32,14 @@ type, month and weather (Spark SQL cube, Superset); live traffic, quality gates 
 leisure craft excluded from Gold; retention of 365 days enforced by a weekly purge; GDPR art. 30 register with
 legal basis (legitimate interest) and balancing test; read-only BI login; everything local.
 
-**Roles and stack.**
+**Workstreams and stack.** The project is carried out as collective work, organised in three
+workstreams.
 
-| Role | Member | Scope |
-|---|---|---|
-| Ingestion, lakehouse and quality | Yasser Khattach | Architecture and Docker Compose; Kafka, Kafka Connect, AIS producer; Bronze/Silver/Gold Spark jobs; Great Expectations; Airflow DAG |
-| Analytics and ML | Zineb El Ayachi | Labels, features, weather join; GBT model, baselines, evaluation; MLflow registry, live scoring, drift; AI agent |
-| Visualisation and governance | Omar Haddout | FastAPI + React map, agent chat; Superset and Grafana dashboards; catalogue, security, GDPR; tests and reporting |
+| Workstream | Scope |
+|---|---|
+| Ingestion, lakehouse and quality | Architecture and Docker Compose; Kafka, Kafka Connect, AIS producer; Bronze/Silver/Gold Spark jobs; Great Expectations; Airflow DAG |
+| Analytics and ML | Labels, features, weather join; GBT model, baselines, evaluation; MLflow registry, live scoring, drift; AI agent |
+| Visualisation and governance | FastAPI + React map, agent chat; Superset and Grafana dashboards; catalogue, security, GDPR; tests and reporting |
 
 Stack: Kafka 3.9 (KRaft), Kafka Connect, Quix Streams, Delta Lake 3.2 on MinIO, Spark 3.5, Great Expectations 1.5,
 Spark MLlib, MLflow, Airflow 2.10, PostgreSQL 16, Superset, Grafana, FastAPI, React, all in Docker Compose on a

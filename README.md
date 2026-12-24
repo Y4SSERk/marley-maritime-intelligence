@@ -15,7 +15,7 @@ MARLEY predicts the minutes remaining until a vessel under way reaches its desti
 | [`docs/operations.md`](docs/operations.md) | Setup checklist, 16 GB memory budget, Docker footprint, data volumes |
 | [`docs/requirements.md`](docs/requirements.md) | Constraints, functional and non-functional requirements, model spec, acceptance criteria |
 | [`docs/demo.md`](docs/demo.md) | Live demo script |
-| [`docs/proposal.md`](docs/proposal.md) · [`docs/contributions.md`](docs/contributions.md) | Proposal sheet, individual contribution sheet |
+| [`docs/proposal.md`](docs/proposal.md) · [`docs/contributions.md`](docs/contributions.md) | Proposal sheet, team contribution sheet |
 
 ---
 

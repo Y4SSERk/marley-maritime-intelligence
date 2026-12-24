@@ -1,7 +1,7 @@
 # Record of processing activities (GDPR art. 30)
 
 **Controller:** the MARLEY project team (PFA 5 AIDS, 2026): Yasser Khattach, Zineb El Ayachi, Omar Haddout.
-Supervisor: Ayoub Esswidi. **Contact for data questions:** the governance lead (Omar Haddout).
+Supervisor: Ayoub Esswidi. **Contact for data questions:** the MARLEY project team.
 Last review: 2026-12-19. Review this register when a source, table or retention rule changes.
 
 ## What personal data MARLEY touches
