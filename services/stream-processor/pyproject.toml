@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   # quixstreams caps confluent-kafka (< 2.13) and pydantic-settings (< 2.16): the other services in the
   # marley/app image pin versions inside those ranges, and the shared uv.lock keeps them consistent.
-  "quixstreams==3.28.1",
+  "quixstreams==3.28.2",
   "psycopg[binary]==3.3.9",
 ]
 
